@@ -179,6 +179,16 @@ func (aggregator *Aggregator) AddTick(
 		}
 
 		if candleStart.Equal(active.Timestamp) {
+			tradeTimestamp := time.UnixMilli(tick.TradeTime).UTC()
+			if tradeTimestamp.Before(active.LastTradeTimestamp) {
+				aggregator.logger.Warn(
+					"Ignoring out-of-order tick",
+					"timestamp", tradeTimestamp,
+					"interval_seconds", seconds,
+				)
+				continue
+			}
+
 			active.AddTick(tick)
 			aggregator.active[seconds] = active
 			continue

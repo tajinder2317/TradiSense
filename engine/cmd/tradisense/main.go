@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"tradisense/engine/internal/candles"
 	"tradisense/engine/internal/config"
 	"tradisense/engine/internal/market"
 )
@@ -24,6 +25,7 @@ func main() {
 		os.Exit(1)
 	}
 	service := market.NewService(configuration.StreamURL)
+	aggregator := candles.NewDefaultAggregator()
 	ticks := make(chan market.MarketTick)
 	go service.Run(ctx, ticks)
 
@@ -37,6 +39,22 @@ func main() {
 			tick.AggregateTradeID,
 			tick.IsBuyerMarketMaker,
 		)
+
+		for _, candle := range aggregator.AddTick(tick) {
+			intervalSeconds := candle.Timestamp.Truncate(time.Minute).Add(time.Minute).Unix() - candle.Timestamp.Unix()
+			fmt.Printf(
+				"candle time=%s symbol=%s open=%s high=%s low=%s close=%s volume=%s trades=%d\n",
+				candle.Timestamp.Format(time.RFC3339),
+				candle.Symbol,
+				candle.Open,
+				candle.High,
+				candle.Low,
+				candle.Close,
+				candle.Volume,
+				candle.NumberOfTrades,
+			)
+			_ = intervalSeconds
+		}
 	}
 	if err := ctx.Err(); err != nil && err != context.Canceled {
 		slog.Error("market-data service stopped", "error", err)
