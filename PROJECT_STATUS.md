@@ -57,21 +57,16 @@ Last updated: 2026-12-08
 
 ### Go Migration
 
-1. Implement paper orders and fills.
-2. Implement paper portfolio and account snapshots.
-3. Implement paper exchange with slippage and fees.
-4. Implement paper signal executor for LONG and bearish-position closure.
-5. Add a Go HTTP/SSE dashboard API.
-6. Replace or reduce Python runtime dependency for live operation.
-7. Add parity tests comparing Python and Go behavior.
+1. Python/Go parity fixture for features, strategy, and paper account is implemented.
+2. Add broader parity coverage for candles and dashboard payload shape.
+3. Add integration tests covering the Go WebSocket, paper exchange, and dashboard API together.
+4. Retire the Python live runtime only after parity verification expands successfully.
 
 ### Platform
 
-1. Install frontend dependencies and verify the Next.js production build.
-2. Add automated end-to-end dashboard tests.
-3. Add persistent paper-account storage if historical sessions are required.
-4. Add CI for Python, Go, frontend build, and lint.
-5. Improve operator logging and health/metrics endpoints.
+1. Add automated end-to-end dashboard tests.
+2. Add CI for Python, Go, frontend build, and lint.
+3. Improve operator logging and health/metrics endpoints.
 
 ### Product and Research
 
@@ -81,7 +76,7 @@ Last updated: 2026-12-08
 
 ## Recommended Next Step
 
-Implement the Go paper exchange and portfolio before migrating the dashboard API. This preserves the existing Python behavioral reference while completing the paper-trading core in Go.
+Add a Python/Go parity test suite for market parsing, candles, features, strategy decisions, paper fills, P&L, and dashboard payload shape. Do not retire the Python runtime until those tests pass.
 
 ## Architecture Decision
 
@@ -94,3 +89,21 @@ The final supported architecture is:
 Do not run Python and Go as competing live runtimes. Do not develop `frontend-vite-backup/`; it is an inactive duplicate artifact.
 
 See `ARCHITECTURE.md` for the full decision and migration plan.
+
+## Go Dashboard API
+
+- HTTP `/api/health`
+- HTTP `/api/dashboard`
+- Paper-order HTTP `/api/orders`
+- Server-Sent Events `/api/dashboard/stream`
+- Compatibility endpoint `/api/events`
+- In-memory chart history for the latest 720 points
+- Next.js-compatible CORS and JSON payloads
+- Default listening address `127.0.0.1:8000`
+- Go dashboard package unit tests
+
+## Frontend
+
+- Next.js dependencies installed with `npm ci`
+- Production build verified successfully
+- Lint warning for unused `Image` import corrected

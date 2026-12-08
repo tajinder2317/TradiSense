@@ -5,8 +5,8 @@ paper-trading-only crypto system. It connects only to Binance's public,
 unauthenticated BTCUSDT aggregate-trade WebSocket.
 
 This project has no live-order execution, exchange credentials, authenticated
-endpoints, withdrawals, AI, or dashboard. All trading behavior remains
-internal paper simulation only.
+endpoints, withdrawals, or AI trading. All trading behavior remains internal
+paper simulation only.
 
 ## Architecture
 
@@ -24,11 +24,16 @@ stream. `frontend-vite-backup/` is an inactive duplicate and is not supported.
 The system remains paper-only and does not place real orders. See
 `ARCHITECTURE.md` for the migration decision and `PROJECT_STATUS.md` for current progress.
 
-Run the Go market-data foundation from the repository root:
+Run the Go engine and dashboard API from the repository root:
 
 ```powershell
-go run ./engine/cmd/tradisense
+cd engine
+go run ./cmd/tradisense
 ```
+
+The Go process starts the market-data pipeline, paper exchange, strategy, and
+HTTP/SSE dashboard API on `127.0.0.1:8000` by default. Set
+`TRADISENSE_HTTP_ADDR` to override the listening address.
 
 ## Phase 2 feature engine
 
@@ -88,40 +93,89 @@ aggressor-side estimate, not a complete order-book reconstruction.
 
 ## Setup
 
+### Go engine
+
+Requires a Go toolchain compatible with `engine/go.mod`.
+
+```powershell
+cd engine
+go mod download
+go test ./...
+```
+
+### Python reference implementation
+
 Requires Python 3.11 or newer.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+python -m pip install -r backend/requirements.txt
+python -m pytest
 ```
 
-## Run the public market-data service
+### Next.js dashboard
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+## Run the Go dashboard runtime
+
+From the repository root:
+
+```powershell
+cd engine
+go run ./cmd/tradisense
+```
+
+The Go process connects to Binance's public BTCUSDT aggregate-trade stream,
+maintains the feature and paper-trading state, and serves the dashboard API at
+`http://127.0.0.1:8000` by default. Set `TRADISENSE_HTTP_ADDR` to use another
+address.
+
+In a second terminal, start the dashboard:
+
+```powershell
+cd frontend
+npm run dev
+```
+
+Open `http://localhost:3000`.
+
+## Run the Python reference runtime
+
+The Python implementation remains the behavioral reference during migration:
 
 ```powershell
 python -m backend.main
 ```
 
-Stop it cleanly with `Ctrl+C`.
-
-Successful operation logs the public connection and prints a compact feature
-snapshot every five seconds. Set `LOG_LEVEL=DEBUG` to also log every received
+Stop it cleanly with `Ctrl+C`. Set `LOG_LEVEL=DEBUG` to log every received
 BTCUSDT tick.
 
 ## Test
+
+Run all Python tests:
 
 ```powershell
 python -m pytest
 ```
 
-The tests use fake WebSocket connections and do not contact Binance.
+Run all Go tests:
 
-## Binance WebSocket notes
+```powershell
+cd engine
+go test ./...
+```
 
-- The service uses `wss://stream.binance.com:9443/ws/btcusdt@aggTrade` only.
-- Binance can disconnect WebSocket sessions; the service reconnects with
-  exponential backoff from 1 to 30 seconds.
-- Aggregate trades are exchange-provided summaries, not an execution feed and
-  not a guarantee of complete market history.
-- Availability can vary by network, Binance region, maintenance, and exchange
-  rate or connection limits.
+Run the deterministic Python/Go parity check:
+
+```powershell
+python -m pytest tests/test_go_python_parity.py -q
+```
+
+Python tests use fake WebSocket connections and do not contact Binance. The Go
+parity fixture is also deterministic and does not use the network.
