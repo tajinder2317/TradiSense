@@ -10,17 +10,19 @@ internal paper simulation only.
 
 ## Architecture
 
-Current: the Python implementation is the tested behavioral reference for
-market data, features, baseline signals, and paper trading.
+The final supported architecture is:
 
-New: `engine/` is an isolated Go foundation that currently migrates only public
-BTCUSDT aggregate-trade ingestion. It is designed to publish ticks through a
-channel so future Go candle, feature, strategy, JEV-adapter, paper-exchange,
-and dashboard consumers can subscribe without creating another market stream.
+- `engine/`: Go market-data, feature, strategy, paper-trading, and dashboard runtime
+- `frontend/`: Next.js dashboard
+- `backend/`: temporary Python behavioral reference until Go parity is complete
 
-Future work may incrementally move the runtime to a Go trading engine and add a
-JEV AI layer plus a React/TypeScript dashboard. The system remains paper-only
-and does not place real orders.
+The Python implementation currently defines the tested reference behavior. The
+Go engine is replacing it incrementally. The two implementations must not run
+as separate live runtimes: only one process should own the Binance WebSocket
+stream. `frontend-vite-backup/` is an inactive duplicate and is not supported.
+
+The system remains paper-only and does not place real orders. See
+`ARCHITECTURE.md` for the migration decision and `PROJECT_STATUS.md` for current progress.
 
 Run the Go market-data foundation from the repository root:
 

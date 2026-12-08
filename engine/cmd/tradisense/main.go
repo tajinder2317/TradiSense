@@ -12,7 +12,10 @@ import (
 
 	"tradisense/engine/internal/candles"
 	"tradisense/engine/internal/config"
+	"tradisense/engine/internal/features"
 	"tradisense/engine/internal/market"
+	"tradisense/engine/internal/paper"
+	"tradisense/engine/internal/strategy"
 )
 
 func main() {
@@ -26,6 +29,22 @@ func main() {
 	}
 	service := market.NewService(configuration.StreamURL)
 	aggregator := candles.NewDefaultAggregator()
+	featureEngine, err := features.NewMarketFeatures()
+	if err != nil {
+		slog.Error("could not initialize market feature engine", "error", err)
+		os.Exit(1)
+	}
+	strategyEngine, err := strategy.NewBaselineStrategy()
+	if err != nil {
+		slog.Error("could not initialize baseline strategy", "error", err)
+		os.Exit(1)
+	}
+	paperExchange, err := paper.NewPaperExchange()
+	if err != nil {
+		slog.Error("could not initialize paper exchange", "error", err)
+		os.Exit(1)
+	}
+	paperExecutor := strategy.NewPaperSignalExecutor(paperExchange)
 	ticks := make(chan market.MarketTick)
 	go service.Run(ctx, ticks)
 
@@ -39,6 +58,27 @@ func main() {
 			tick.AggregateTradeID,
 			tick.IsBuyerMarketMaker,
 		)
+
+		paperExchange.OnMarketTick(tick)
+
+		if snapshot, err := featureEngine.Update(tick); err != nil {
+			slog.Error("could not update market feature engine", "error", err)
+		} else {
+			signal := strategyEngine.Evaluate(snapshot)
+			fmt.Printf(
+				"strategy action=%s market_state=%s score=%d/%d strength=%.2f actionable=%t\n",
+				signal.Action,
+				signal.MarketState,
+				signal.Score,
+				signal.MaxScore,
+				signal.SignalStrength,
+				signal.IsActionable,
+			)
+			decision := paperExecutor.Execute(signal)
+			fmt.Printf("paper action=%s reason=%s\n", decision.Action, decision.Reason)
+			account := paperExchange.AccountSnapshot()
+			fmt.Printf("paper cash=%s btc=%s equity=%s realized_pnl=%s unrealized_pnl=%s\n", account.CashBalance, account.BTCQuantity, account.TotalEquity, account.RealizedPnL, account.UnrealizedPnL)
+		}
 
 		for _, candle := range aggregator.AddTick(tick) {
 			intervalSeconds := candle.Timestamp.Truncate(time.Minute).Add(time.Minute).Unix() - candle.Timestamp.Unix()
