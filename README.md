@@ -145,6 +145,14 @@ npm run dev
 
 Open `http://localhost:3000`.
 
+### Operator endpoints
+
+- `GET /api/health` — process health and WebSocket connection summary
+- `GET /api/ready` — readiness; returns `503` until live market data is connected
+- `GET /api/metrics` — lightweight JSON runtime and paper-account metrics
+- `GET /api/dashboard` — current dashboard snapshot
+- `GET /api/dashboard/stream` — live Server-Sent Events stream
+
 ## Run the Python reference runtime
 
 The Python implementation remains the behavioral reference during migration:

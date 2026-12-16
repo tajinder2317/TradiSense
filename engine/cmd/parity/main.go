@@ -6,6 +6,8 @@ import (
 	"os"
 	"time"
 
+	"tradisense/engine/internal/candles"
+	"tradisense/engine/internal/dashboard"
 	"tradisense/engine/internal/features"
 	"tradisense/engine/internal/market"
 	"tradisense/engine/internal/paper"
@@ -24,6 +26,8 @@ func main() {
 	featureEngine, _ := features.NewMarketFeatures()
 	strategyEngine, _ := strategy.NewBaselineStrategy()
 	paperExchange, _ := paper.NewPaperExchange()
+	aggregator := candles.NewDefaultAggregator()
+	dashboardRuntime := dashboard.NewRuntime(paperExchange)
 
 	baseMilliseconds := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC).UnixMilli()
 	var snapshot features.MarketFeatureSnapshot
@@ -33,7 +37,6 @@ func main() {
 			price = market.Decimal(itoa(100 + minute))
 		}
 		quantity := market.Decimal("1")
-		buyerMarketMaker := false
 		if minute == 49 {
 			quantity = "2"
 		}
@@ -42,10 +45,13 @@ func main() {
 			Symbol: "BTCUSDT", AggregateTradeID: int64(minute), Price: price, Quantity: quantity,
 			FirstTradeID: int64(minute), LastTradeID: int64(minute),
 			TradeTime:          baseMilliseconds + int64(minute)*60*1000,
-			IsBuyerMarketMaker: buyerMarketMaker,
+			IsBuyerMarketMaker: false,
 		}
 		paperExchange.OnMarketTick(tick)
+		aggregator.AddTick(tick)
 		snapshot, _ = featureEngine.Update(tick)
+		signalAtTick := strategyEngine.Evaluate(snapshot)
+		dashboardRuntime.Update(tick, snapshot, signalAtTick)
 	}
 
 	signal := strategyEngine.Evaluate(snapshot)
@@ -53,6 +59,9 @@ func main() {
 	buy.Timestamp = snapshot.Timestamp
 	paperExchange.SubmitOrder(&buy)
 	account := paperExchange.AccountSnapshot()
+
+	current1m, _ := aggregator.CurrentCandle(candles.OneMinuteSeconds)
+	current5m, _ := aggregator.CurrentCandle(candles.FiveMinutesSeconds)
 
 	payload := map[string]any{
 		"snapshot": map[string]any{
@@ -72,8 +81,32 @@ func main() {
 			"realizedPnl": account.RealizedPnL, "unrealizedPnl": account.UnrealizedPnL,
 			"totalEquity": account.TotalEquity, "tradeCount": account.TradeCount,
 		},
+		"candles": map[string]any{
+			"oneMinute":  candlePayload(current1m),
+			"fiveMinute": candlePayload(current5m),
+		},
+		"dashboard": dashboardRuntime.Snapshot(),
 	}
 	_ = json.NewEncoder(os.Stdout).Encode(payload)
+}
+
+func candlePayload(candle *candles.Candle) map[string]any {
+	if candle == nil {
+		return nil
+	}
+	return map[string]any{
+		"timestamp":      candle.Timestamp.Format(time.RFC3339),
+		"symbol":         candle.Symbol,
+		"open":           candle.Open,
+		"high":           candle.High,
+		"low":            candle.Low,
+		"close":          candle.Close,
+		"volume":         candle.Volume,
+		"numberOfTrades": candle.NumberOfTrades,
+		"notional":       candle.Notional,
+		"buyVolume":      candle.BuyVolume,
+		"sellVolume":     candle.SellVolume,
+	}
 }
 
 func itoa(value int) string {

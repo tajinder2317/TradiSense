@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,12 +32,37 @@ func TestHealth(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", response.Code)
 	}
-	var body map[string]bool
+	var body map[string]any
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if !body["ok"] {
-		t.Fatal("health should report ok")
+	if body["ok"] != true || body["status"] != "healthy" {
+		t.Fatalf("unexpected health payload: %v", body)
+	}
+}
+
+func TestReadyAndMetrics(t *testing.T) {
+	runtime := testRuntime(t)
+
+	readyRequest := httptest.NewRequest(http.MethodGet, "/api/ready", nil)
+	readyResponse := httptest.NewRecorder()
+	runtime.Handler().ServeHTTP(readyResponse, readyRequest)
+	if readyResponse.Code != http.StatusServiceUnavailable {
+		t.Fatalf("initial ready status = %d, want 503", readyResponse.Code)
+	}
+
+	metricsRequest := httptest.NewRequest(http.MethodGet, "/api/metrics", nil)
+	metricsResponse := httptest.NewRecorder()
+	runtime.Handler().ServeHTTP(metricsResponse, metricsRequest)
+	if metricsResponse.Code != http.StatusOK {
+		t.Fatalf("metrics status = %d, want 200", metricsResponse.Code)
+	}
+	var metrics map[string]any
+	if err := json.Unmarshal(metricsResponse.Body.Bytes(), &metrics); err != nil {
+		t.Fatal(err)
+	}
+	if metrics["connected"] != false || metrics["tickCount"] != float64(0) {
+		t.Fatalf("unexpected metrics payload: %v", metrics)
 	}
 }
 
@@ -104,5 +130,81 @@ func TestOrderRejectedBeforeSnapshot(t *testing.T) {
 	runtime.Handler().ServeHTTP(response, request)
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", response.Code)
+	}
+}
+
+func TestAggregateTradeFeaturePaperDashboardIntegration(t *testing.T) {
+	exchange, err := paper.NewPaperExchange()
+	if err != nil {
+		t.Fatal(err)
+	}
+	featureEngine, err := features.NewMarketFeatures()
+	if err != nil {
+		t.Fatal(err)
+	}
+	strategyEngine, err := strategy.NewBaselineStrategy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := NewRuntime(exchange)
+
+	baseTime := time.Unix(1735689600, 0).UnixMilli()
+	for minute := 0; minute < 50; minute++ {
+		payload := fmt.Sprintf(
+			`{"e":"aggTrade","E":%d,"s":"BTCUSDT","a":%d,"p":"%d","q":"1","f":%d,"l":%d,"T":%d,"m":false}`,
+			baseTime+int64(minute)*60_000,
+			minute,
+			100+minute,
+			minute,
+			minute,
+			baseTime+int64(minute)*60_000,
+		)
+		tick, err := market.DecodeAggregateTrade([]byte(payload))
+		if err != nil {
+			t.Fatalf("decode tick %d: %v", minute, err)
+		}
+		exchange.OnMarketTick(tick)
+		snapshot, err := featureEngine.Update(tick)
+		if err != nil {
+			t.Fatalf("update features %d: %v", minute, err)
+		}
+		signal := strategyEngine.Evaluate(snapshot)
+		runtime.Update(tick, snapshot, signal)
+	}
+
+	dashboardRequest := httptest.NewRequest(http.MethodGet, "/api/dashboard", nil)
+	dashboardResponse := httptest.NewRecorder()
+	runtime.Handler().ServeHTTP(dashboardResponse, dashboardRequest)
+	if dashboardResponse.Code != http.StatusOK {
+		t.Fatalf("dashboard status = %d", dashboardResponse.Code)
+	}
+
+	var dashboardPayload map[string]any
+	if err := json.Unmarshal(dashboardResponse.Body.Bytes(), &dashboardPayload); err != nil {
+		t.Fatal(err)
+	}
+	if dashboardPayload["connected"] != true || dashboardPayload["tickCount"] != float64(50) {
+		t.Fatalf("unexpected integration snapshot: %v", dashboardPayload)
+	}
+
+	orderRequest := httptest.NewRequest(http.MethodPost, "/api/orders", strings.NewReader(`{"side":"BUY","quantity":0.001}`))
+	orderRequest.Header.Set("Content-Type", "application/json")
+	orderResponse := httptest.NewRecorder()
+	runtime.Handler().ServeHTTP(orderResponse, orderRequest)
+	if orderResponse.Code != http.StatusOK {
+		t.Fatalf("order status = %d; body=%s", orderResponse.Code, orderResponse.Body.String())
+	}
+
+	account := exchange.AccountSnapshot()
+	if account.BTCQuantity == "0" || account.TradeCount != 1 {
+		t.Fatalf("unexpected paper account after integration: %+v", account)
+	}
+
+	var orderPayload map[string]any
+	if err := json.Unmarshal(orderResponse.Body.Bytes(), &orderPayload); err != nil {
+		t.Fatal(err)
+	}
+	if orderPayload["status"] != "FILLED" {
+		t.Fatalf("unexpected order response: %v", orderPayload)
 	}
 }

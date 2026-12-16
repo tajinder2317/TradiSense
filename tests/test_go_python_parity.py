@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
+from backend.data.candles import CandleAggregator
 from backend.data.websocket import MarketTick
 from backend.features.market_features import MarketFeatures
 from backend.paper.exchange import PaperExchange
@@ -27,6 +28,7 @@ def python_fixture() -> dict[str, object]:
     features = MarketFeatures()
     exchange = PaperExchange()
     strategy = BaselineStrategy()
+    aggregator = CandleAggregator()
 
     snapshot = None
     for minute in range(50):
@@ -39,6 +41,7 @@ def python_fixture() -> dict[str, object]:
             is_buyer_market_maker=False,
         )
         snapshot = features.update(tick)
+        aggregator.add_tick(tick)
         exchange.on_market_tick(tick)
 
     assert snapshot is not None
@@ -55,6 +58,25 @@ def python_fixture() -> dict[str, object]:
     )
     exchange.submit_order(buy)
     account = exchange.account_snapshot()
+
+    one_minute = aggregator.current_candle(60)
+    five_minute = aggregator.current_candle(300)
+
+    def candle_text(candle: object | None) -> dict[str, object] | None:
+        if candle is None:
+            return None
+        return {
+            "symbol": candle.symbol,
+            "open": str(candle.open),
+            "high": str(candle.high),
+            "low": str(candle.low),
+            "close": str(candle.close),
+            "volume": str(candle.volume),
+            "numberOfTrades": candle.number_of_trades,
+            "notional": str(candle.notional),
+            "buyVolume": str(candle.buy_volume),
+            "sellVolume": str(candle.sell_volume),
+        }
 
     return {
         "snapshot": {
@@ -86,6 +108,16 @@ def python_fixture() -> dict[str, object]:
             "totalEquity": str(account.total_equity),
             "tradeCount": account.trade_count,
         },
+        "candles": {
+            "oneMinute": candle_text(one_minute),
+            "fiveMinute": candle_text(five_minute),
+        },
+        "dashboard": {
+            "keys": [
+                "symbol", "timestamp", "price", "connected", "tickCount",
+                "features", "signal", "account", "history",
+            ],
+        },
     }
 
 
@@ -95,9 +127,13 @@ def normalize_go_fixture(payload: dict[str, object]) -> dict[str, object]:
     snapshot = payload["snapshot"]
     account = payload["account"]
     signal = payload["signal"]
+    candles = payload["candles"]
+    dashboard = payload["dashboard"]
     assert isinstance(snapshot, dict)
     assert isinstance(account, dict)
     assert isinstance(signal, dict)
+    assert isinstance(candles, dict)
+    assert isinstance(dashboard, dict)
 
     snapshot_text = {}
     for key, value in snapshot.items():
@@ -110,10 +146,30 @@ def normalize_go_fixture(payload: dict[str, object]) -> dict[str, object]:
         else:
             account_text[key] = str(value) if isinstance(value, (float, str)) else value
 
+    candle_text = {}
+    for interval, candle in candles.items():
+        if candle is None:
+            candle_text[interval] = None
+            continue
+        assert isinstance(candle, dict)
+        normalized = {}
+        for key, value in candle.items():
+            if key == "timestamp":
+                continue
+            if key == "numberOfTrades":
+                normalized[key] = int(value)
+            elif key in {"symbol"}:
+                normalized[key] = str(value)
+            else:
+                normalized[key] = str(value)
+        candle_text[interval] = normalized
+
     return {
         "snapshot": snapshot_text,
         "signal": signal,
         "account": account_text,
+        "candles": candle_text,
+        "dashboard": {"keys": sorted(dashboard.keys())},
     }
 
 
@@ -156,3 +212,21 @@ def test_go_python_feature_strategy_and_paper_parity() -> None:
             assert abs(Decimal(str(go_value)) - Decimal(str(py_value))) <= tolerance, key
 
     assert normalized_go["signal"] == python_payload["signal"]
+
+    go_candles = normalized_go["candles"]
+    py_candles = python_payload["candles"]
+    assert isinstance(go_candles, dict)
+    assert isinstance(py_candles, dict)
+    for interval in py_candles:
+        go_candle = go_candles[interval]
+        py_candle = py_candles[interval]
+        if py_candle is None:
+            assert go_candle is None, interval
+        else:
+            assert go_candle == py_candle, interval
+
+    go_dashboard = normalized_go["dashboard"]
+    py_dashboard = python_payload["dashboard"]
+    assert isinstance(go_dashboard, dict)
+    assert isinstance(py_dashboard, dict)
+    assert sorted(go_dashboard["keys"]) == sorted(py_dashboard["keys"])

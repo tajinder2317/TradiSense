@@ -57,10 +57,9 @@ Last updated: 2026-12-08
 
 ### Go Migration
 
-1. Python/Go parity fixture for features, strategy, and paper account is implemented.
-2. Add broader parity coverage for candles and dashboard payload shape.
-3. Add integration tests covering the Go WebSocket, paper exchange, and dashboard API together.
-4. Retire the Python live runtime only after parity verification expands successfully.
+1. Broader parity coverage now includes candles and dashboard payload shape.
+2. End-to-end Go integration coverage includes aggregate trades, features, strategy, paper trading, and dashboard HTTP.
+3. Retire the Python live runtime only after final parity verification and runtime validation are complete.
 
 ### Platform
 

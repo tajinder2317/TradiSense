@@ -21,6 +21,7 @@ type Runtime struct {
 	history   []ChartPoint
 	connected bool
 	tickCount int
+	startedAt time.Time
 	exchange  *paper.PaperExchange
 }
 
@@ -31,8 +32,9 @@ type ChartPoint struct {
 
 func NewRuntime(exchange *paper.PaperExchange) *Runtime {
 	return &Runtime{
-		history:  make([]ChartPoint, 0, 720),
-		exchange: exchange,
+		history:   make([]ChartPoint, 0, 720),
+		startedAt: time.Now().UTC(),
+		exchange:  exchange,
 	}
 }
 
@@ -124,6 +126,8 @@ func (runtime *Runtime) Snapshot() map[string]any {
 func (runtime *Runtime) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", runtime.health)
+	mux.HandleFunc("/api/ready", runtime.ready)
+	mux.HandleFunc("/api/metrics", runtime.metrics)
 	mux.HandleFunc("/api/dashboard", runtime.dashboard)
 	mux.HandleFunc("/api/orders", runtime.orders)
 	mux.HandleFunc("/api/dashboard/stream", runtime.dashboardStream)
@@ -133,7 +137,62 @@ func (runtime *Runtime) Handler() http.Handler {
 }
 
 func (runtime *Runtime) health(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	runtime.mu.RLock()
+	connected := runtime.connected
+	tickCount := runtime.tickCount
+	runtime.mu.RUnlock()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"status":    "healthy",
+		"connected": connected,
+		"tickCount": tickCount,
+	})
+}
+
+func (runtime *Runtime) ready(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	runtime.mu.RLock()
+	connected := runtime.connected
+	runtime.mu.RUnlock()
+	if !connected {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"ready":  false,
+			"reason": "market data is not connected",
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ready": true})
+}
+
+func (runtime *Runtime) metrics(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	runtime.mu.RLock()
+	connected := runtime.connected
+	tickCount := runtime.tickCount
+	historyCount := len(runtime.history)
+	startedAt := runtime.startedAt
+	runtime.mu.RUnlock()
+	account := runtime.exchange.AccountSnapshot()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"connected":        connected,
+		"tickCount":        tickCount,
+		"historyCount":     historyCount,
+		"uptimeSeconds":    int64(time.Since(startedAt).Seconds()),
+		"paperTradeCount":  account.TradeCount,
+		"paperCashBalance": decimalFloat(account.CashBalance),
+		"paperBtcQuantity": decimalFloat(account.BTCQuantity),
+		"paperTotalEquity": decimalFloat(account.TotalEquity),
+	})
 }
 
 func (runtime *Runtime) dashboard(w http.ResponseWriter, r *http.Request) {
