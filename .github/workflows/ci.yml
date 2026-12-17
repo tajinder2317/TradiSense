@@ -57,3 +57,9 @@ jobs:
       - name: Production build
         working-directory: frontend
         run: npm run build
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Dashboard end-to-end smoke test
+        working-directory: frontend
+        run: npm run test:e2e:ci

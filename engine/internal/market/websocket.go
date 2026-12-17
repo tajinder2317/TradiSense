@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -61,10 +62,19 @@ func NewService(url string) *Service {
 		url = DefaultBTCUSDTAggregateTradeURL
 	}
 
+	netDialer := &net.Dialer{
+		Timeout:   10 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}
+	wsDialer := *websocket.DefaultDialer
+	wsDialer.NetDialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		return netDialer.DialContext(ctx, "tcp4", address)
+	}
+
 	return &Service{
 		URL: url,
 		Dialer: gorillaDialer{
-			dialer: websocket.DefaultDialer,
+			dialer: &wsDialer,
 		},
 		Logger:                slog.Default(),
 		InitialBackoff:        time.Second,
@@ -278,4 +288,10 @@ func nextBackoff(
 	}
 
 	return current * 2
+}
+
+func init() {
+	websocket.DefaultDialer.NetDial = func(network, addr string) (net.Conn, error) {
+		return net.Dial("tcp4", addr)
+	}
 }

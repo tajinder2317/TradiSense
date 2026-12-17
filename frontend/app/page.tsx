@@ -215,7 +215,7 @@ export default function Home() {
         </header>
         {apiError && (
           <div className="alert">
-            FastAPI is not reachable. Start it on port 8000.
+            Dashboard API is not reachable. Start the Go engine on port 8000.
           </div>
         )}
         <div className="grid">

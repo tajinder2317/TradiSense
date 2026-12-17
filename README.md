@@ -122,6 +122,25 @@ npm ci
 npm run dev
 ```
 
+## Quick start: run everything with one command
+
+From the repository root on Linux:
+
+```bash
+chmod +x scripts/run.sh
+./scripts/run.sh
+```
+
+The launcher starts the Go engine on port `8000`, starts the Next.js dashboard on port `3000`, waits until both are reachable, and stops both services with `Ctrl+C`. It installs frontend dependencies with `npm ci` when `frontend/node_modules` is missing.
+
+Optional environment variables:
+
+```bash
+TRADISENSE_HTTP_PORT=8001 TRADISENSE_FRONTEND_PORT=3001 ./scripts/run.sh
+```
+
+Logs are written to `/tmp/tradisense/engine.log` and `/tmp/tradisense/frontend.log`.
+
 ## Run the Go dashboard runtime
 
 From the repository root:

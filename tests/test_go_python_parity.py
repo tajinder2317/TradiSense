@@ -9,7 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from backend.data.candles import CandleAggregator
-from backend.data.websocket import MarketTick
+from backend.data.websocket import MarketDataService, MarketTick
 from backend.features.market_features import MarketFeatures
 from backend.paper.exchange import PaperExchange
 from backend.strategy.baseline import BaselineStrategy
@@ -57,6 +57,35 @@ def python_fixture() -> dict[str, object]:
         timestamp=snapshot.timestamp,
     )
     exchange.submit_order(buy)
+
+    sell = PaperOrder(
+        symbol="BTCUSDT",
+        side=OrderSide.SELL,
+        order_type=OrderType.MARKET,
+        quantity=Decimal("0.001"),
+        timestamp=snapshot.timestamp,
+    )
+    exchange.submit_order(sell)
+
+    valid_message = b'{"e":"aggTrade","E":1700000000123,"s":"BTCUSDT","a":42,"p":"37500.12","q":"0.0025","f":40,"l":42,"T":1700000000100,"m":false}'
+    valid_tick = MarketDataService.parse_aggregate_trade(valid_message)
+    invalid_tick = MarketDataService.parse_aggregate_trade(
+        '{"e":"aggTrade","E":1700000000123,"s":"BTCUSDT","a":42,"p":"-1","q":"0.0025","f":40,"l":42,"T":1700000000100,"m":false}'
+    )
+    assert valid_tick is not None
+
+    fill_payload = []
+    for fill in exchange.fills:
+        fill_payload.append({
+            "side": fill.side.value,
+            "quantity": str(fill.quantity),
+            "marketPrice": str(fill.market_price),
+            "executionPrice": str(fill.execution_price),
+            "fee": str(fill.fee),
+            "slippage": str(fill.slippage),
+            "realizedPnl": str(fill.realized_pnl),
+        })
+
     account = exchange.account_snapshot()
 
     one_minute = aggregator.current_candle(60)
@@ -118,6 +147,16 @@ def python_fixture() -> dict[str, object]:
                 "features", "signal", "account", "history",
             ],
         },
+        "market": {
+            "valid": True,
+            "symbol": valid_tick.symbol,
+            "price": str(valid_tick.price),
+            "quantity": str(valid_tick.quantity),
+            "tradeId": valid_tick.trade_id,
+            "buyerMarketMaker": valid_tick.is_buyer_market_maker,
+            "invalidRejected": invalid_tick is None,
+        },
+        "fills": fill_payload,
     }
 
 
@@ -170,6 +209,8 @@ def normalize_go_fixture(payload: dict[str, object]) -> dict[str, object]:
         "account": account_text,
         "candles": candle_text,
         "dashboard": {"keys": sorted(dashboard.keys())},
+        "market": payload["market"],
+        "fills": payload["fills"],
     }
 
 
@@ -230,3 +271,25 @@ def test_go_python_feature_strategy_and_paper_parity() -> None:
     assert isinstance(go_dashboard, dict)
     assert isinstance(py_dashboard, dict)
     assert sorted(go_dashboard["keys"]) == sorted(py_dashboard["keys"])
+
+    go_market = normalized_go["market"]
+    py_market = python_payload["market"]
+    assert isinstance(go_market, dict)
+    assert isinstance(py_market, dict)
+    assert go_market["valid"] == py_market["valid"]
+    assert go_market["invalidRejected"] == py_market["invalidRejected"]
+    assert go_market["symbol"] == py_market["symbol"]
+    assert go_market["tradeId"] == py_market["tradeId"]
+    assert go_market["buyerMarketMaker"] == py_market["buyerMarketMaker"]
+    assert Decimal(str(go_market["price"])) == Decimal(str(py_market["price"]))
+    assert Decimal(str(go_market["quantity"])) == Decimal(str(py_market["quantity"]))
+
+    go_fills = normalized_go["fills"]
+    py_fills = python_payload["fills"]
+    assert isinstance(go_fills, list)
+    assert isinstance(py_fills, list)
+    assert len(go_fills) == len(py_fills)
+    for go_fill, py_fill in zip(go_fills, py_fills, strict=True):
+        assert go_fill["side"] == py_fill["side"]
+        for key in ("quantity", "marketPrice", "executionPrice", "fee", "slippage", "realizedPnl"):
+            assert Decimal(str(go_fill[key])) == Decimal(str(py_fill[key])), key

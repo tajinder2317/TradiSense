@@ -80,16 +80,16 @@ The frontend must never open the Binance WebSocket directly. Only the Go engine 
 
 Do not delete code until parity is verified and the Go API/dashboard endpoint is tested.
 
-## Next Implementation Step
+## Migration Status and Next Step
 
-Implement the remaining Go paper-trading core:
+The Go paper-trading core and HTTP/SSE dashboard API are implemented. Python/Go parity coverage now includes:
 
-1. Paper order models
-2. Paper fill model
-3. Paper portfolio
-4. Paper exchange
-5. Paper signal executor
-6. Go HTTP/SSE dashboard API
-7. Python/Go parity tests
+1. Aggregate-trade parsing for valid and malformed payloads
+2. Candles and rolling market features
+3. Strategy decisions
+4. Paper market fills, fees, slippage, P&L, and account snapshots
+5. Dashboard payload shape
 
-After the Go paper core passes parity tests, migrate the frontend API target from FastAPI to the Go dashboard server.
+Automated Playwright dashboard smoke coverage and CI for Python, Go, and Next.js are now in place.
+
+The next migration step is final verification: run the complete Python and Go suites, validate the Go runtime against live public market data, and then retire the Python live runtime. Keep Python as a temporary behavioral reference until that verification passes.

@@ -78,6 +78,13 @@ func TestDashboardLoadingState(t *testing.T) {
 	if body["loading"] != true || body["connected"] != false {
 		t.Fatalf("unexpected loading snapshot: %v", body)
 	}
+	account, ok := body["account"].(map[string]any)
+	if !ok {
+		t.Fatalf("loading snapshot account is missing: %v", body)
+	}
+	if account["cashBalance"] != float64(10000) {
+		t.Fatalf("unexpected loading cash balance: %v", account)
+	}
 }
 
 func TestDashboardSnapshotAndOrder(t *testing.T) {

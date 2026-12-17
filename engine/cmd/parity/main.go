@@ -58,7 +58,38 @@ func main() {
 	buy := paper.NewPaperOrder("BTCUSDT", paper.OrderSideBuy, paper.OrderTypeMarket, "0.001")
 	buy.Timestamp = snapshot.Timestamp
 	paperExchange.SubmitOrder(&buy)
+	marketSell := paper.NewPaperOrder("BTCUSDT", paper.OrderSideSell, paper.OrderTypeMarket, "0.001")
+	marketSell.Timestamp = snapshot.Timestamp
+	paperExchange.SubmitOrder(&marketSell)
 	account := paperExchange.AccountSnapshot()
+
+	validPayload := []byte(`{"e":"aggTrade","E":1700000000123,"s":"BTCUSDT","a":42,"p":"37500.12","q":"0.0025","f":40,"l":42,"T":1700000000100,"m":false}`)
+	validTick, marketValid := market.DecodeAggregateTrade(validPayload)
+	invalidTick, invalidErr := market.DecodeAggregateTrade([]byte(`{"e":"aggTrade","E":1700000000123,"s":"BTCUSDT","a":42,"p":"-1","q":"0.0025","f":40,"l":42,"T":1700000000100,"m":false}`))
+	_ = invalidTick
+
+	marketPayload := map[string]any{
+		"valid":            marketValid == nil,
+		"symbol":           validTick.Symbol,
+		"price":            validTick.Price,
+		"quantity":         validTick.Quantity,
+		"tradeId":          validTick.AggregateTradeID,
+		"buyerMarketMaker": validTick.IsBuyerMarketMaker,
+		"invalidRejected":  invalidErr != nil,
+	}
+
+	fillPayload := make([]map[string]any, 0, len(paperExchange.Fills))
+	for _, fill := range paperExchange.Fills {
+		fillPayload = append(fillPayload, map[string]any{
+			"side":           fill.Side,
+			"quantity":       fill.Quantity,
+			"marketPrice":    fill.MarketPrice,
+			"executionPrice": fill.ExecutionPrice,
+			"fee":            fill.Fee,
+			"slippage":       fill.Slippage,
+			"realizedPnl":    fill.RealizedPnL,
+		})
+	}
 
 	current1m, _ := aggregator.CurrentCandle(candles.OneMinuteSeconds)
 	current5m, _ := aggregator.CurrentCandle(candles.FiveMinutesSeconds)
@@ -86,6 +117,8 @@ func main() {
 			"fiveMinute": candlePayload(current5m),
 		},
 		"dashboard": dashboardRuntime.Snapshot(),
+		"market":    marketPayload,
+		"fills":     fillPayload,
 	}
 	_ = json.NewEncoder(os.Stdout).Encode(payload)
 }

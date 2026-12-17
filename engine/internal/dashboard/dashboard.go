@@ -110,6 +110,7 @@ func (runtime *Runtime) Snapshot() map[string]any {
 		}
 		return copy
 	}
+	account := runtime.exchange.AccountSnapshot()
 	return map[string]any{
 		"connected": false,
 		"loading":   true,
@@ -118,8 +119,17 @@ func (runtime *Runtime) Snapshot() map[string]any {
 		"tickCount": runtime.tickCount,
 		"features":  map[string]any{},
 		"signal":    nil,
-		"account":   nil,
-		"history":   []ChartPoint{},
+		"account": map[string]any{
+			"cashBalance":       decimalFloat(account.CashBalance),
+			"btcQuantity":       decimalFloat(account.BTCQuantity),
+			"averageEntryPrice": decimalPointerFloat(account.AverageEntryPrice),
+			"realizedPnl":       decimalFloat(account.RealizedPnL),
+			"unrealizedPnl":     decimalFloat(account.UnrealizedPnL),
+			"totalEquity":       decimalFloat(account.TotalEquity),
+			"openPosition":      account.OpenPosition,
+			"tradeCount":        account.TradeCount,
+		},
+		"history": []ChartPoint{},
 	}
 }
 
