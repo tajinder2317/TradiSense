@@ -350,11 +350,55 @@ func TestServiceReportsConnectionState(t *testing.T) {
 	if status.Connected {
 		t.Fatal("status.Connected = true after cancellation, want false")
 	}
-	if len(states) == 0 {
-		t.Fatal("no connection state callbacks received")
+	if len(states) < 3 {
+		t.Fatalf("connection state callbacks = %d, want attempt, connected, and shutdown states", len(states))
 	}
-	if states[0].Connected != true {
-		t.Fatalf("first connection state = %+v, want connected", states[0])
+	if states[0].Connected || states[0].ConnectionAttempts != 1 {
+		t.Fatalf("first connection state = %+v, want one attempt and disconnected", states[0])
+	}
+	if !states[1].Connected || states[1].ConnectionAttempts != 1 {
+		t.Fatalf("second connection state = %+v, want connected after one attempt", states[1])
+	}
+	if status.ConnectionAttempts != 1 || status.DisconnectCount != 0 || status.RetryIn != 0 {
+		t.Fatalf("status after intentional shutdown = %+v, want one attempt, no disconnect, and no retry", status)
+	}
+}
+
+func TestServiceCountsDialFailuresAsAttemptsNotDisconnects(t *testing.T) {
+	connection := newBlockingConnection()
+	service := testService(&failOnceDialer{connection: connection})
+	service.Wait = func(context.Context, time.Duration) error {
+		return nil
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	ticks := make(chan MarketTick)
+	done := make(chan struct{})
+	go func() {
+		service.Run(ctx, ticks)
+		close(done)
+	}()
+
+	select {
+	case <-connection.readStarted:
+	case <-time.After(time.Second):
+		cancel()
+		t.Fatal("ReadMessage did not start after retry")
+	}
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("service did not stop after cancellation")
+	}
+
+	status := service.Status()
+	if status.ConnectionAttempts != 2 || status.DisconnectCount != 0 {
+		t.Fatalf("status = %+v, want two attempts and no disconnects", status)
+	}
+	if status.LastError != "" || status.RetryIn != 0 {
+		t.Fatalf("status after successful reconnect and shutdown = %+v, want cleared error and retry", status)
 	}
 }
 
@@ -374,6 +418,22 @@ func testService(dialer WebSocketDialer) *Service {
 type fakeDialer struct {
 	connections []WebSocketConnection
 	index       int
+}
+
+type failOnceDialer struct {
+	connection WebSocketConnection
+	attempts   int
+}
+
+func (dialer *failOnceDialer) DialContext(
+	_ context.Context,
+	_ string,
+) (WebSocketConnection, error) {
+	dialer.attempts++
+	if dialer.attempts == 1 {
+		return nil, errors.New("temporary dial failure")
+	}
+	return dialer.connection, nil
 }
 
 func (dialer *fakeDialer) DialContext(

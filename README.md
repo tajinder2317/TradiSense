@@ -14,12 +14,11 @@ The final supported architecture is:
 
 - `engine/`: Go market-data, feature, strategy, paper-trading, and dashboard runtime
 - `frontend/`: Next.js dashboard
-- `backend/`: temporary Python behavioral reference until Go parity is complete
+- `backend/`: Python behavioral reference modules used by regression tests; no Python live server is supported
 
-The Python implementation currently defines the tested reference behavior. The
-Go engine is replacing it incrementally. The two implementations must not run
-as separate live runtimes: only one process should own the Binance WebSocket
-stream. `frontend-vite-backup/` is an inactive duplicate and is not supported.
+The Python modules define regression reference behavior. The Go engine is the
+only supported live runtime. `frontend-vite-backup/` is an inactive duplicate
+and is not supported.
 
 The system remains paper-only and does not place real orders. See
 `ARCHITECTURE.md` for the migration decision and `PROJECT_STATUS.md` for current progress.
@@ -103,9 +102,10 @@ go mod download
 go test ./...
 ```
 
-### Python reference implementation
+### Python regression reference
 
-Requires Python 3.11 or newer.
+Python 3.11 or newer is needed only to run the reference and parity tests. The
+Python live server has been retired; run the Go engine for live market data.
 
 ```powershell
 python -m venv .venv
@@ -185,17 +185,6 @@ Open `http://localhost:3000`.
 - `GET /api/metrics` — lightweight JSON runtime and paper-account metrics
 - `GET /api/dashboard` — current dashboard snapshot
 - `GET /api/dashboard/stream` — live Server-Sent Events stream
-
-## Run the Python reference runtime
-
-The Python implementation remains the behavioral reference during migration:
-
-```powershell
-python -m backend.main
-```
-
-Stop it cleanly with `Ctrl+C`. Set `LOG_LEVEL=DEBUG` to log every received
-BTCUSDT tick.
 
 ## Test
 

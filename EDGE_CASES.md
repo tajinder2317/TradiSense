@@ -6,6 +6,7 @@
 - Duplicate or out-of-order WebSocket ticks must not corrupt candle state.
 - The active candle must not be silently gap-filled when candles are missed.
 - A WebSocket disconnect must trigger bounded exponential reconnect backoff.
+- Connection-attempt metrics are cumulative; only an established connection that drops during normal service operation increments disconnect count. Dial failures and intentional shutdown do not count as disconnects.
 - A stable connection should reset reconnect backoff after 10 seconds; this behavior should be retained during Go migration.
 - Binance rate limits or regional network restrictions may prevent live ingestion.
 - `m` is an aggressor-side estimate only; it is not an order-book reconstruction.

@@ -98,6 +98,10 @@ func (service *Service) Run(
 	backoff := service.InitialBackoff
 
 	for ctx.Err() == nil {
+		service.updateState(func(state *ConnectionState) {
+			state.ConnectionAttempts++
+		})
+
 		connection, err := service.Dialer.DialContext(
 			ctx,
 			service.URL,
@@ -112,9 +116,16 @@ func (service *Service) Run(
 				backoff,
 			)
 
-			service.reportConnectionState(ctx, false, backoff, err)
+			service.updateState(func(state *ConnectionState) {
+				state.Connected = false
+				state.RetryIn = backoff
+				state.LastError = err.Error()
+			})
 
 			if !service.wait(ctx, backoff) {
+				service.updateState(func(state *ConnectionState) {
+					state.RetryIn = 0
+				})
 				return
 			}
 
@@ -134,7 +145,12 @@ func (service *Service) Run(
 			service.URL,
 		)
 
-		service.reportConnectionState(ctx, true, 0, nil)
+		service.updateState(func(state *ConnectionState) {
+			state.Connected = true
+			state.RetryIn = 0
+			state.LastError = ""
+			state.LastConnectedAt = connectedAt
+		})
 
 		err = service.readConnectionWithCancellation(
 			ctx,
@@ -145,7 +161,10 @@ func (service *Service) Run(
 		_ = connection.Close()
 
 		if ctx.Err() != nil {
-			service.reportConnectionState(ctx, false, 0, ctx.Err())
+			service.updateState(func(state *ConnectionState) {
+				state.Connected = false
+				state.RetryIn = 0
+			})
 			return
 		}
 
@@ -166,9 +185,18 @@ func (service *Service) Run(
 			backoff,
 		)
 
-		service.reportConnectionState(ctx, false, backoff, err)
+		service.updateState(func(state *ConnectionState) {
+			state.Connected = false
+			state.DisconnectCount++
+			state.RetryIn = backoff
+			state.LastError = err.Error()
+			state.LastDisconnectedAt = service.Now()
+		})
 
 		if !service.wait(ctx, backoff) {
+			service.updateState(func(state *ConnectionState) {
+				state.RetryIn = 0
+			})
 			return
 		}
 	}
@@ -299,36 +327,6 @@ func nextBackoff(
 	}
 
 	return current * 2
-}
-
-func (service *Service) reportConnectionState(
-	ctx context.Context,
-	connected bool,
-	retryIn time.Duration,
-	err error,
-) {
-	service.stateMu.Lock()
-
-	service.state.Connected = connected
-	service.state.RetryIn = retryIn
-	if connected {
-		service.state.ConnectionAttempts = 0
-		service.state.LastError = ""
-		service.state.LastConnectedAt = service.Now()
-	} else {
-		service.state.ConnectionAttempts++
-		service.state.DisconnectCount++
-		service.state.LastDisconnectedAt = service.Now()
-		if err != nil {
-			service.state.LastError = err.Error()
-		}
-	}
-	state := service.state
-	service.stateMu.Unlock()
-
-	if service.OnStateChange != nil {
-		service.OnStateChange(state)
-	}
 }
 
 func (service *Service) Status() ConnectionState {

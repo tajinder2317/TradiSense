@@ -6,9 +6,9 @@ TradiSense should use three main layers:
 
 1. **Go engine** — production market-data runtime, indicators, strategy, paper exchange, and dashboard API.
 2. **Next.js frontend** — the only supported dashboard implementation.
-3. **Python implementation** — temporary behavioral reference and test oracle during Go migration.
+3. **Python reference modules** — test-only behavioral oracle retained for deterministic parity coverage.
 
-The Python implementation should not remain as a second live runtime when migration is complete.
+The Python implementation is not a live runtime. The Go engine is the only supported process that connects to market data or serves the dashboard.
 
 ## Why the Go Engine Is Needed
 
@@ -33,16 +33,15 @@ The active `frontend/` directory is the supported UI. It already provides:
 
 The `frontend-vite-backup/` directory is an inactive migration artifact and should not be developed or deployed as a second application.
 
-## Why Python Exists Temporarily
+## Why Python Reference Modules Remain
 
-`backend/` is currently the fully implemented behavioral reference:
+`backend/` remains as a test-only behavioral reference:
 
-- It has 48 passing tests
-- It defines the paper-exchange behavior
-- It contains the existing FastAPI dashboard API
-- It provides an oracle for parity tests during Go migration
+- It provides independent expected behavior for parity tests.
+- Its deterministic tests use fake WebSocket connections and do not contact Binance.
+- It helps catch behavioral drift in candles, features, strategy, and paper accounting.
 
-Python should remain until the Go implementation reaches behavioral parity. After parity is demonstrated, retire `backend/` and Python test/runtime dependencies rather than maintaining two live implementations.
+The Python live server and FastAPI API have been retired after Go parity and runtime validation. Keep the reference modules and their tests while they provide useful coverage; remove or migrate them in a separately reviewed change if that coverage is no longer needed.
 
 ## Target Runtime
 
@@ -64,21 +63,21 @@ The frontend must never open the Binance WebSocket directly. Only the Go engine 
 
 ## Code to Keep
 
-- `engine/` — migrate into the final runtime
+- `engine/` — supported runtime
 - `frontend/` — supported dashboard
-- `backend/` — temporary reference only
-- `tests/` — migrate or convert to parity tests; keep until Python retirement
+- `backend/` — test-only behavioral reference
+- `tests/` — parity and regression coverage
 - `PROJECT_STATUS.md` — migration tracking
 - `EDGE_CASES.md` — risk and validation catalog
 
 ## Code to Remove or Archive
 
 - `frontend-vite-backup/` — inactive duplicate frontend artifact
-- `backend/` after Go parity — not a target runtime dependency
+- Remaining Python reference modules after their parity coverage has been migrated or is no longer needed
 - Separate Python CLI dashboard process after Go API is complete
 - Any environment variables or scripts that start Python and Go as competing runtimes
 
-Do not delete code until parity is verified and the Go API/dashboard endpoint is tested.
+The Python live server was removed after parity, API, and runtime verification. Keep the remaining reference modules only while they support useful parity coverage.
 
 ## Migration Status and Next Step
 
@@ -92,4 +91,4 @@ The Go paper-trading core and HTTP/SSE dashboard API are implemented. Python/Go 
 
 Automated Playwright dashboard smoke coverage and CI for Python, Go, and Next.js are now in place.
 
-The next migration step is final verification: run the complete Python and Go suites, validate the Go runtime against live public market data, and then retire the Python live runtime. Keep Python as a temporary behavioral reference until that verification passes.
+Final verification is complete: the Python suite, Go suite, frontend lint/build, and Playwright smoke test pass. The dated work log records a successful Windows run receiving live Binance ticks. The Python live server is retired; Python reference modules remain only for parity tests.

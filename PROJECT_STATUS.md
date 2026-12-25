@@ -4,7 +4,7 @@ Last updated: 2026-12-25
 
 ## Completed
 
-### Python Reference Implementation
+### Python Behavioral Reference
 
 - Public Binance BTCUSDT aggregate-trade WebSocket ingestion
 - Exponential reconnect behavior
@@ -14,9 +14,8 @@ Last updated: 2026-12-25
 - Paper exchange with market and limit fills
 - Slippage and fee accounting
 - Paper portfolio, equity, and P&L calculations
-- FastAPI dashboard endpoints and event streams
-- Next.js dashboard UI
-- 48 passing Python tests
+- 49 passing Python tests
+- Python live server and FastAPI API retired after Go parity and live runtime validation; behavioral modules remain for regression and parity tests.
 
 ### Go Foundation
 
@@ -60,10 +59,10 @@ Last updated: 2026-12-25
 - Market buy/sell fill parity, including execution price, fees, slippage, realized P&L, and account equity
 - Expanded parity test passes in the Python test environment
 - Full validation: 49 Python tests pass and all Go package tests pass
-- Temporary runtime validation: HTTP health, dashboard, and readiness endpoints responded correctly; live Binance connectivity must be confirmed in a network-enabled deployment
+- Windows live runtime validation: the launcher received public Binance ticks and `/api/health` reported `connected=true`
 - One-command launcher: `scripts/run.sh` starts both services, clears stale configured ports, and cleanly stops both on `Ctrl+C`
 - Loading-state fix: dashboard snapshots now show the initial paper account before the first Binance tick
-- Binance WebSocket connectivity: the Go dialer prefers IPv4, but this environment may still block outbound Binance port `9443`
+- Local final validation: Python 49/49, all Go packages, frontend lint/build, and Playwright dashboard smoke test passed.
 
 ## Completed Platform Work
 
@@ -73,24 +72,28 @@ Last updated: 2026-12-25
 - `/api/health` and `/api/metrics` report connection attempts, disconnect count, retry delay, and last market-data error.
 - SSE streams emit initial/loading snapshots and connection-state changes in addition to market snapshots.
 - The parity timeout is increased to 120 seconds for cold Go builds on slower Windows machines.
+- Connection metrics now count cumulative dial attempts separately from unexpected drops of established connections; dial failures and intentional shutdowns do not inflate the disconnect count.
 
-## Remaining Work
+## V0.1 Verification
 
-### Go Migration
+- Python suite: 49 tests passed.
+- Go suite: all packages passed, including the updated WebSocket connection-state test.
+- Frontend lint and production build passed.
+- Playwright Chromium dashboard smoke test passed.
+- Windows live runtime smoke evidence is recorded below: Binance ticks were received and `/api/health` reported `connected=true`.
+- Retired the Python live server and FastAPI dependencies; Python reference modules remain for parity testing.
 
-1. Run final parity verification across the complete Python suite and Go suite.
-2. Validate the Go runtime against live public Binance aggregate-trade data.
-3. Retire the Python live runtime only after runtime validation is complete.
-
-### Product and Research
+## Future Product and Research Scope
 
 - Backtesting is not implemented.
 - The baseline is not validated as profitable.
 - No live trading, leveraged trading, or short-position support is planned for the current paper-only scope.
 
-## Recommended Next Step
+## Next Step
 
-Run the complete Python and Go test suites, then perform live Go runtime validation. Keep the Python implementation as a behavioral reference until the final verification passes.
+The documented V0.1 paper-only scope is implemented and verified. Future product work is research-focused: historical backtesting and out-of-sample strategy evaluation remain unimplemented and require separate requirements.
+
+See `IMPROVEMENTS.md` for connection-metric semantics and future recommendations.
 
 ## Architecture Decision
 
@@ -98,7 +101,7 @@ The final supported architecture is:
 
 - **Go engine**: production market-data, feature, strategy, paper-trading, and API runtime
 - **Next.js frontend**: supported dashboard
-- **Python backend**: temporary behavioral reference until Go parity is complete
+- **Python modules**: test-only behavioral reference; no live server
 
 Do not run Python and Go as competing live runtimes. Do not develop `frontend-vite-backup/`; it is an inactive duplicate artifact.
 
@@ -121,7 +124,7 @@ See `ARCHITECTURE.md` for the full decision and migration plan.
 - Next.js dependencies installed with `npm ci`
 - Production build verified successfully
 - Lint warning for unused `Image` import corrected
-- Frontend lint and production build pass, and the Playwright dashboard smoke test passes. The remaining migration step is live Go runtime validation with public Binance data, followed by retiring the temporary Python live runtime.
+- Frontend lint, production build, and Playwright dashboard smoke test pass. Go runtime validation with public Binance data is recorded in the Windows support notes below.
 
 ### Platform
 
