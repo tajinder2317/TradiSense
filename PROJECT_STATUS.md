@@ -1,6 +1,6 @@
 # TradiSense Project Status
 
-Last updated: 2026-12-17
+Last updated: 2026-12-25
 
 ## Completed
 
@@ -65,6 +65,15 @@ Last updated: 2026-12-17
 - Loading-state fix: dashboard snapshots now show the initial paper account before the first Binance tick
 - Binance WebSocket connectivity: the Go dialer prefers IPv4, but this environment may still block outbound Binance port `9443`
 
+## Completed Platform Work
+
+### Platform and Operator Experience
+
+- Go market connection state is tracked across dial failures and clean disconnects.
+- `/api/health` and `/api/metrics` report connection attempts, disconnect count, retry delay, and last market-data error.
+- SSE streams emit initial/loading snapshots and connection-state changes in addition to market snapshots.
+- The parity timeout is increased to 120 seconds for cold Go builds on slower Windows machines.
+
 ## Remaining Work
 
 ### Go Migration
@@ -72,12 +81,6 @@ Last updated: 2026-12-17
 1. Run final parity verification across the complete Python suite and Go suite.
 2. Validate the Go runtime against live public Binance aggregate-trade data.
 3. Retire the Python live runtime only after runtime validation is complete.
-
-### Platform
-
-1. Automated Playwright dashboard smoke coverage is implemented; it validates the dashboard shell and paper-order interaction.
-2. CI runs Python tests, Go tests, Next.js lint/build, and the Playwright Chromium smoke test.
-3. Improve operator logging and health/metrics endpoints.
 
 ### Product and Research
 
@@ -119,3 +122,14 @@ See `ARCHITECTURE.md` for the full decision and migration plan.
 - Production build verified successfully
 - Lint warning for unused `Image` import corrected
 - Frontend lint and production build pass, and the Playwright dashboard smoke test passes. The remaining migration step is live Go runtime validation with public Binance data, followed by retiring the temporary Python live runtime.
+
+### Platform
+
+1. Automated Playwright dashboard smoke coverage is implemented; it validates the dashboard shell and paper-order interaction.
+2. CI runs Python tests, Go tests, Next.js lint/build, and the Playwright Chromium smoke test.
+3. Retain live operator validation as a network-enabled deployment check.
+
+### Windows Support
+
+- Native Windows launcher: `scripts/run.ps1` starts the Go engine and Next.js dashboard without WSL or Bash.
+- Live runtime smoke test: the Windows launcher started both services and received public Binance ticks; `/api/health` reported `connected=true`.

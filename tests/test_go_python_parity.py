@@ -221,7 +221,7 @@ def test_go_python_feature_strategy_and_paper_parity() -> None:
         check=True,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
     )
     go_payload = json.loads(completed.stdout)
 

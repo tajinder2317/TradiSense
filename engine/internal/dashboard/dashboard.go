@@ -16,13 +16,14 @@ import (
 )
 
 type Runtime struct {
-	mu        sync.RWMutex
-	snapshot  map[string]any
-	history   []ChartPoint
-	connected bool
-	tickCount int
-	startedAt time.Time
-	exchange  *paper.PaperExchange
+	mu          sync.RWMutex
+	snapshot    map[string]any
+	history     []ChartPoint
+	connected   bool
+	tickCount   int
+	startedAt   time.Time
+	exchange    *paper.PaperExchange
+	marketState market.ConnectionState
 }
 
 type ChartPoint struct {
@@ -133,6 +134,16 @@ func (runtime *Runtime) Snapshot() map[string]any {
 	}
 }
 
+func (runtime *Runtime) SetMarketState(state market.ConnectionState) {
+	runtime.mu.Lock()
+	defer runtime.mu.Unlock()
+	runtime.connected = state.Connected
+	runtime.marketState = state
+	if runtime.snapshot != nil {
+		runtime.snapshot["connected"] = state.Connected
+	}
+}
+
 func (runtime *Runtime) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", runtime.health)
@@ -154,12 +165,17 @@ func (runtime *Runtime) health(w http.ResponseWriter, r *http.Request) {
 	runtime.mu.RLock()
 	connected := runtime.connected
 	tickCount := runtime.tickCount
+	marketState := runtime.marketState
 	runtime.mu.RUnlock()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":        true,
-		"status":    "healthy",
-		"connected": connected,
-		"tickCount": tickCount,
+		"ok":                 true,
+		"status":             "healthy",
+		"connected":          connected,
+		"tickCount":          tickCount,
+		"connectionAttempts": marketState.ConnectionAttempts,
+		"disconnectCount":    marketState.DisconnectCount,
+		"retryInSeconds":     int64(marketState.RetryIn.Seconds()),
+		"lastError":          marketState.LastError,
 	})
 }
 
@@ -191,17 +207,22 @@ func (runtime *Runtime) metrics(w http.ResponseWriter, r *http.Request) {
 	tickCount := runtime.tickCount
 	historyCount := len(runtime.history)
 	startedAt := runtime.startedAt
+	marketState := runtime.marketState
 	runtime.mu.RUnlock()
 	account := runtime.exchange.AccountSnapshot()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"connected":        connected,
-		"tickCount":        tickCount,
-		"historyCount":     historyCount,
-		"uptimeSeconds":    int64(time.Since(startedAt).Seconds()),
-		"paperTradeCount":  account.TradeCount,
-		"paperCashBalance": decimalFloat(account.CashBalance),
-		"paperBtcQuantity": decimalFloat(account.BTCQuantity),
-		"paperTotalEquity": decimalFloat(account.TotalEquity),
+		"connected":          connected,
+		"tickCount":          tickCount,
+		"historyCount":       historyCount,
+		"uptimeSeconds":      int64(time.Since(startedAt).Seconds()),
+		"paperTradeCount":    account.TradeCount,
+		"paperCashBalance":   decimalFloat(account.CashBalance),
+		"paperBtcQuantity":   decimalFloat(account.BTCQuantity),
+		"paperTotalEquity":   decimalFloat(account.TotalEquity),
+		"connectionAttempts": marketState.ConnectionAttempts,
+		"disconnectCount":    marketState.DisconnectCount,
+		"retryInSeconds":     int64(marketState.RetryIn.Seconds()),
+		"lastError":          marketState.LastError,
 	})
 }
 
@@ -291,7 +312,7 @@ func (runtime *Runtime) stream(w http.ResponseWriter, r *http.Request, interval 
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	var lastTimestamp any
+	var lastPayload string
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -300,15 +321,16 @@ func (runtime *Runtime) stream(w http.ResponseWriter, r *http.Request, interval 
 			return
 		case <-ticker.C:
 			snapshot := runtime.Snapshot()
-			if snapshot["timestamp"] == lastTimestamp {
-				continue
-			}
-			lastTimestamp = snapshot["timestamp"]
 			payload, err := json.Marshal(snapshot)
 			if err != nil {
 				continue
 			}
-			fmt.Fprintf(w, "data: %s\n\n", payload)
+			payloadText := string(payload)
+			if payloadText == lastPayload {
+				continue
+			}
+			lastPayload = payloadText
+			fmt.Fprintf(w, "data: %s\n\n", payloadText)
 			flusher.Flush()
 		}
 	}

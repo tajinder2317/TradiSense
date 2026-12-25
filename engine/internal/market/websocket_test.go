@@ -313,6 +313,51 @@ func TestServiceIgnoresMalformedMessages(t *testing.T) {
 	}
 }
 
+func TestServiceReportsConnectionState(t *testing.T) {
+	connection := newBlockingConnection()
+	service := testService(&fakeDialer{
+		connections: []WebSocketConnection{connection},
+	})
+
+	var states []ConnectionState
+	service.OnStateChange = func(state ConnectionState) {
+		states = append(states, state)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	ticks := make(chan MarketTick)
+	done := make(chan struct{})
+	go func() {
+		service.Run(ctx, ticks)
+		close(done)
+	}()
+
+	select {
+	case <-connection.readStarted:
+	case <-time.After(time.Second):
+		cancel()
+		t.Fatal("ReadMessage did not start")
+	}
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("service did not stop")
+	}
+
+	status := service.Status()
+	if status.Connected {
+		t.Fatal("status.Connected = true after cancellation, want false")
+	}
+	if len(states) == 0 {
+		t.Fatal("no connection state callbacks received")
+	}
+	if states[0].Connected != true {
+		t.Fatalf("first connection state = %+v, want connected", states[0])
+	}
+}
+
 func testService(dialer WebSocketDialer) *Service {
 	service := NewService("ws://example.test/aggTrade")
 

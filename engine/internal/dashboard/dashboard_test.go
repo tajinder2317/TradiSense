@@ -215,3 +215,40 @@ func TestAggregateTradeFeaturePaperDashboardIntegration(t *testing.T) {
 		t.Fatalf("unexpected order response: %v", orderPayload)
 	}
 }
+
+func TestConnectionStateIsExposed(t *testing.T) {
+	runtime := testRuntime(t)
+	runtime.SetMarketState(market.ConnectionState{
+		Connected:          false,
+		ConnectionAttempts: 3,
+		DisconnectCount:    2,
+		RetryIn:            8 * time.Second,
+		LastError:          "dial timeout",
+	})
+
+	healthRequest := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	healthResponse := httptest.NewRecorder()
+	runtime.Handler().ServeHTTP(healthResponse, healthRequest)
+
+	var health map[string]any
+	if err := json.Unmarshal(healthResponse.Body.Bytes(), &health); err != nil {
+		t.Fatal(err)
+	}
+	if health["connected"] != false || health["connectionAttempts"] != float64(3) {
+		t.Fatalf("unexpected health state: %v", health)
+	}
+	if health["disconnectCount"] != float64(2) || health["retryInSeconds"] != float64(8) {
+		t.Fatalf("unexpected retry metrics: %v", health)
+	}
+
+	metricsRequest := httptest.NewRequest(http.MethodGet, "/api/metrics", nil)
+	metricsResponse := httptest.NewRecorder()
+	runtime.Handler().ServeHTTP(metricsResponse, metricsRequest)
+	var metrics map[string]any
+	if err := json.Unmarshal(metricsResponse.Body.Bytes(), &metrics); err != nil {
+		t.Fatal(err)
+	}
+	if metrics["lastError"] != "dial timeout" {
+		t.Fatalf("unexpected metrics payload: %v", metrics)
+	}
+}

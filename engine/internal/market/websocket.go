@@ -55,6 +55,10 @@ type Service struct {
 	StableConnectionAfter time.Duration
 	Wait                  BackoffWaiter
 	Now                   func() time.Time
+	OnStateChange         ConnectionStateListener
+
+	stateMu sync.RWMutex
+	state   ConnectionState
 }
 
 func NewService(url string) *Service {
@@ -108,6 +112,8 @@ func (service *Service) Run(
 				backoff,
 			)
 
+			service.reportConnectionState(ctx, false, backoff, err)
+
 			if !service.wait(ctx, backoff) {
 				return
 			}
@@ -128,6 +134,8 @@ func (service *Service) Run(
 			service.URL,
 		)
 
+		service.reportConnectionState(ctx, true, 0, nil)
+
 		err = service.readConnectionWithCancellation(
 			ctx,
 			connection,
@@ -137,6 +145,7 @@ func (service *Service) Run(
 		_ = connection.Close()
 
 		if ctx.Err() != nil {
+			service.reportConnectionState(ctx, false, 0, ctx.Err())
 			return
 		}
 
@@ -156,6 +165,8 @@ func (service *Service) Run(
 			"retry_in",
 			backoff,
 		)
+
+		service.reportConnectionState(ctx, false, backoff, err)
 
 		if !service.wait(ctx, backoff) {
 			return
@@ -289,6 +300,65 @@ func nextBackoff(
 
 	return current * 2
 }
+
+func (service *Service) reportConnectionState(
+	ctx context.Context,
+	connected bool,
+	retryIn time.Duration,
+	err error,
+) {
+	service.stateMu.Lock()
+
+	service.state.Connected = connected
+	service.state.RetryIn = retryIn
+	if connected {
+		service.state.ConnectionAttempts = 0
+		service.state.LastError = ""
+		service.state.LastConnectedAt = service.Now()
+	} else {
+		service.state.ConnectionAttempts++
+		service.state.DisconnectCount++
+		service.state.LastDisconnectedAt = service.Now()
+		if err != nil {
+			service.state.LastError = err.Error()
+		}
+	}
+	state := service.state
+	service.stateMu.Unlock()
+
+	if service.OnStateChange != nil {
+		service.OnStateChange(state)
+	}
+}
+
+func (service *Service) Status() ConnectionState {
+	service.stateMu.RLock()
+	defer service.stateMu.RUnlock()
+	return service.state
+}
+
+func (service *Service) updateState(update func(*ConnectionState)) {
+	service.stateMu.Lock()
+	update(&service.state)
+	state := service.state
+	service.stateMu.Unlock()
+
+	if service.OnStateChange != nil {
+		service.OnStateChange(state)
+	}
+}
+
+type ConnectionState struct {
+	Connected          bool
+	ConnectionAttempts int
+	DisconnectCount    int
+	RetryIn            time.Duration
+	LastError          string
+	LastConnectedAt    time.Time
+	LastDisconnectedAt time.Time
+}
+
+type ConnectionStateListener func(ConnectionState)
 
 func init() {
 	websocket.DefaultDialer.NetDial = func(network, addr string) (net.Conn, error) {

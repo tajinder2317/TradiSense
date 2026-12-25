@@ -141,6 +141,20 @@ TRADISENSE_HTTP_PORT=8001 TRADISENSE_FRONTEND_PORT=3001 ./scripts/run.sh
 
 Logs are written to `/tmp/tradisense/engine.log` and `/tmp/tradisense/frontend.log`.
 
+From the repository root on Windows (PowerShell):
+
+```powershell
+.\scripts\run.ps1
+```
+
+Optional custom ports:
+
+```powershell
+.\scripts\run.ps1 -EnginePort 8001 -FrontendPort 3001
+```
+
+The Windows launcher does not require WSL or Bash. Logs are written to `%TEMP%\tradisense`.
+
 ## Run the Go dashboard runtime
 
 From the repository root:

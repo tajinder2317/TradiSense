@@ -48,6 +48,7 @@ func main() {
 	}
 	paperExecutor := strategy.NewPaperSignalExecutor(paperExchange)
 	dashboardRuntime := dashboard.NewRuntime(paperExchange)
+	service.OnStateChange = dashboardRuntime.SetMarketState
 	httpAddress := os.Getenv("TRADISENSE_HTTP_ADDR")
 	if httpAddress == "" {
 		httpAddress = "127.0.0.1:8000"
