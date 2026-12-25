@@ -1,7 +1,10 @@
 package backtest
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -69,6 +72,44 @@ func TestNewRejectsInvalidConfiguration(t *testing.T) {
 				t.Fatal("New() error = nil, want invalid configuration error")
 			}
 		})
+	}
+}
+
+func TestInspectBuildsReproducibleManifest(t *testing.T) {
+	firstAt := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
+	secondAt := firstAt.Add(2*time.Minute + time.Second)
+	data := fmt.Sprintf(
+		`{"e":"aggTrade","E":%d,"s":"BTCUSDT","a":1,"p":"100","q":"0.001","f":1,"l":1,"T":%d,"m":false}`+"\n"+
+			`{"e":"aggTrade","E":%d,"s":"BTCUSDT","a":2,"p":"101.5","q":"0.002","f":2,"l":2,"T":%d,"m":true}`+"\n",
+		firstAt.UnixMilli(), firstAt.UnixMilli(), secondAt.UnixMilli(), secondAt.UnixMilli(),
+	)
+	manifest, err := Inspect(strings.NewReader(data), "sample.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantHash := fmt.Sprintf("%x", sha256.Sum256([]byte(data)))
+	if manifest.SHA256 != wantHash || manifest.Source != "sample.jsonl" {
+		t.Fatalf("manifest source/hash = %q/%q, want sample.jsonl/%q", manifest.Source, manifest.SHA256, wantHash)
+	}
+	if manifest.AggregateTrades != 2 || manifest.Symbol != "BTCUSDT" || manifest.DurationSeconds != 121 {
+		t.Fatalf("unexpected manifest summary: %+v", manifest)
+	}
+	if manifest.MinimumPrice != "100" || manifest.MaximumPrice != "101.5" {
+		t.Fatalf("unexpected price range: %s-%s", manifest.MinimumPrice, manifest.MaximumPrice)
+	}
+	if manifest.MinuteGapCount != 1 || manifest.MissingMinuteCount != 1 {
+		t.Fatalf("unexpected minute gaps: %+v", manifest)
+	}
+}
+
+func TestInspectRejectsEmptyAndOutOfOrderDatasets(t *testing.T) {
+	if _, err := Inspect(strings.NewReader("\n"), "empty.jsonl"); err == nil {
+		t.Fatal("Inspect(empty) error = nil, want empty dataset error")
+	}
+	first := `{"e":"aggTrade","E":1735732801000,"s":"BTCUSDT","a":2,"p":"101","q":"0.001","f":2,"l":2,"T":1735732801000,"m":false}`
+	second := `{"e":"aggTrade","E":1735732800000,"s":"BTCUSDT","a":1,"p":"100","q":"0.001","f":1,"l":1,"T":1735732800000,"m":false}`
+	if _, err := Inspect(strings.NewReader(first+"\n"+second+"\n"), "out-of-order.jsonl"); err == nil {
+		t.Fatal("Inspect(out of order) error = nil, want ordering error")
 	}
 }
 

@@ -249,3 +249,14 @@ to the last observed price without forcing a closing trade. The replay requires
 chronologically ordered ticks and rejects malformed input. Results describe
 the supplied dataset; they do not establish that the baseline is profitable
 or predictive.
+
+Inspect a candidate file before backtesting it:
+
+```powershell
+cd engine
+go run ./cmd/inspectticks -input ..\data\BTCUSDT-aggTrades.jsonl
+```
+
+The dataset manifest reports a SHA-256 digest, symbol, record count, UTC time
+range, price range, and missing one-minute intervals. Keep the manifest beside
+the backtest output so a result can be tied to its exact input file.

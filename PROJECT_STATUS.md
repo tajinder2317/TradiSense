@@ -91,7 +91,7 @@ Last updated: 2026-12-25
 
 ## Next Step
 
-The paper-only backtest supports inclusive RFC3339 evaluation windows with earlier ticks used only for warmup, and reports a same-size buy-and-hold benchmark with the same costs. Next research work should establish historical data provenance and run date-separated in-sample/out-of-sample evaluations before interpreting performance.
+The paper-only backtest supports inclusive RFC3339 evaluation windows with earlier ticks used only for warmup, and reports a same-size buy-and-hold benchmark with the same costs. A dataset inspection command now emits a reproducible SHA-256 manifest and time/price coverage summary. Next research work should select and document an authorized historical dataset, then run date-separated in-sample/out-of-sample evaluations.
 
 See `IMPROVEMENTS.md` for connection-metric semantics and future recommendations.
 

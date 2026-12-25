@@ -24,11 +24,10 @@ dial as a dropped established connection.
 
 ## Recommended next improvements
 
-1. **Define research datasets and evaluation procedures.** The tick replay
-   command supports date-bounded periods, indicator warmup, and a same-size
-   buy-and-hold benchmark with the same modeled costs. Useful strategy
-   evidence still needs documented data provenance and actual
-   in-sample/out-of-sample runs.
+1. **Select and document a historical dataset.** `cmd/inspectticks` validates
+   chronological JSONL and emits a SHA-256 manifest with symbol and coverage.
+   Useful strategy evidence still needs a documented data source and actual
+   in-sample/out-of-sample runs using the date-bounded replay.
 2. **Keep final checks repeatable.** CI runs deterministic Python, Go,
    frontend, and browser checks. Treat public Binance connectivity as a
    separate operator smoke check because CI may not have network access.

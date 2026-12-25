@@ -74,3 +74,5 @@
 - Market entries use the current replay tick plus configured adverse slippage and fees.
 - An open position at end of input is marked to the last observed price; the backtest does not invent a final exit.
 - Results depend on the provided dataset and do not establish out-of-sample strategy performance.
+- Dataset manifests hash the exact JSONL bytes; changing line endings or whitespace creates a different dataset hash.
+- Missing-minute counts describe time gaps between observed trades; they do not assert that the source file is incomplete.
