@@ -1,6 +1,7 @@
 package backtest
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"strconv"
@@ -110,6 +111,38 @@ func TestInspectRejectsEmptyAndOutOfOrderDatasets(t *testing.T) {
 	second := `{"e":"aggTrade","E":1735732800000,"s":"BTCUSDT","a":1,"p":"100","q":"0.001","f":1,"l":1,"T":1735732800000,"m":false}`
 	if _, err := Inspect(strings.NewReader(first+"\n"+second+"\n"), "out-of-order.jsonl"); err == nil {
 		t.Fatal("Inspect(out of order) error = nil, want ordering error")
+	}
+}
+
+func TestConvertBinanceVisionCSVNormalizesTimestampPrecision(t *testing.T) {
+	csvText := "agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker,is_best_match\n" +
+		"42,37500.12,0.0025,40,42,1735689600010866,False,True\n" +
+		"43,37500.13,0.003,43,43,1735689601010,True,True\n"
+	var output bytes.Buffer
+	rows, err := ConvertBinanceVisionCSV(strings.NewReader(csvText), &output, "btcusdt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows != 2 {
+		t.Fatalf("converted rows = %d, want 2", rows)
+	}
+	lines := strings.Split(strings.TrimSpace(output.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("JSONL line count = %d, want 2", len(lines))
+	}
+	first, err := market.DecodeAggregateTrade([]byte(lines[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := market.DecodeAggregateTrade([]byte(lines[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.TradeTime != 1735689600010 || second.TradeTime != 1735689601010 {
+		t.Fatalf("normalized times = %d, %d", first.TradeTime, second.TradeTime)
+	}
+	if first.Symbol != "BTCUSDT" || first.Price != "37500.12" || !second.IsBuyerMarketMaker {
+		t.Fatalf("unexpected converted ticks: first=%+v second=%+v", first, second)
 	}
 }
 

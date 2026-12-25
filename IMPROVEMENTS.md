@@ -24,10 +24,11 @@ dial as a dropped established connection.
 
 ## Recommended next improvements
 
-1. **Select and document a historical dataset.** `cmd/inspectticks` validates
-   chronological JSONL and emits a SHA-256 manifest with symbol and coverage.
-   Useful strategy evidence still needs a documented data source and actual
-   in-sample/out-of-sample runs using the date-bounded replay.
+1. **Select and document a historical dataset.** A PowerShell downloader
+   verifies Binance Vision archive checksums, `cmd/importaggtrades` converts
+   its CSV to the backtest JSONL format, and `cmd/inspectticks` emits a
+   manifest. Actual in-sample/out-of-sample runs still need a reviewed dataset
+   and documented provenance.
 2. **Keep final checks repeatable.** CI runs deterministic Python, Go,
    frontend, and browser checks. Treat public Binance connectivity as a
    separate operator smoke check because CI may not have network access.

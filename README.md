@@ -213,13 +213,36 @@ parity fixture is also deterministic and does not use the network.
 
 ## Historical tick backtest
 
-The Go backtest replays one Binance aggregate-trade JSON object per line. It
-uses the production feature engine, baseline strategy, and paper exchange. Feed
-it a local historical JSONL file:
+The Go backtest replays Binance aggregate-trade JSONL through the production
+feature engine, baseline strategy, and paper exchange. Binance Vision daily
+Spot aggregate-trade archives are zipped CSV; the importer normalizes their
+millisecond or microsecond timestamps into the JSONL format used by this app.
+
+Fetch a small adjacent-day research sample. The script downloads the archive
+and official SHA-256 checksum, verifies the file, and writes data under the
+ignored `data/backtest/` directory:
+
+```powershell
+.\scripts\fetch-binance-backtest-data.ps1 -StartDate 2025-01-01 -EndDate 2025-01-02
+```
+
+Binance Vision dataset access is governed by its
+[dataset terms](https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md).
+Review those terms before fetching or using the data.
+
+Convert the first archive to JSONL:
 
 ```powershell
 cd engine
-go run ./cmd/backtest -input ..\data\BTCUSDT-aggTrades.jsonl
+go run ./cmd/importaggtrades `
+  -input ..\data\backtest\binance\BTCUSDT-aggTrades-2025-01-01.zip `
+  -output ..\data\backtest\BTCUSDT-2025-01-01.jsonl
+```
+
+Repeat for the second date, then inspect each converted file before replay:
+
+```powershell
+go run ./cmd/inspectticks -input ..\data\backtest\BTCUSDT-2025-01-01.jsonl
 ```
 
 Run a bounded evaluation period using RFC3339 timestamps:

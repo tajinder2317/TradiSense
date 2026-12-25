@@ -86,6 +86,7 @@ Last updated: 2026-12-25
 ## Future Product and Research Scope
 
 - A deterministic historical aggregate-trade replay backtester is implemented in `engine/cmd/backtest`; curated datasets and out-of-sample evaluation remain future work.
+- Binance Vision archive conversion and checksum-verified local download tooling are implemented; no external data archive is stored in the repository.
 - The baseline is not validated as profitable.
 - No live trading, leveraged trading, or short-position support is planned for the current paper-only scope.
 
