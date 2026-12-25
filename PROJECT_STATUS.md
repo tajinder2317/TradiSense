@@ -85,13 +85,13 @@ Last updated: 2026-12-25
 
 ## Future Product and Research Scope
 
-- Backtesting is not implemented.
+- A deterministic historical aggregate-trade replay backtester is implemented in `engine/cmd/backtest`; curated datasets and out-of-sample evaluation remain future work.
 - The baseline is not validated as profitable.
 - No live trading, leveraged trading, or short-position support is planned for the current paper-only scope.
 
 ## Next Step
 
-The documented V0.1 paper-only scope is implemented and verified. Future product work is research-focused: historical backtesting and out-of-sample strategy evaluation remain unimplemented and require separate requirements.
+The paper-only backtest prototype now reports a same-size buy-and-hold benchmark with the same costs. Next research work should define historical data provenance and date-based in-sample/out-of-sample splits before interpreting performance.
 
 See `IMPROVEMENTS.md` for connection-metric semantics and future recommendations.
 
@@ -109,6 +109,7 @@ See `ARCHITECTURE.md` for the full decision and migration plan.
 
 ## Go Dashboard API
 
+- HTTP `/` API index
 - HTTP `/api/health`
 - HTTP `/api/dashboard`
 - Paper-order HTTP `/api/orders`

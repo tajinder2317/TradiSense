@@ -146,6 +146,7 @@ func (runtime *Runtime) SetMarketState(state market.ConnectionState) {
 
 func (runtime *Runtime) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/", runtime.index)
 	mux.HandleFunc("/api/health", runtime.health)
 	mux.HandleFunc("/api/ready", runtime.ready)
 	mux.HandleFunc("/api/metrics", runtime.metrics)
@@ -155,6 +156,28 @@ func (runtime *Runtime) Handler() http.Handler {
 	mux.HandleFunc("/api/events", runtime.events)
 
 	return withCORS(mux)
+}
+
+func (runtime *Runtime) index(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"name": "TradiSense API",
+		"endpoints": map[string]string{
+			"health":          "/api/health",
+			"ready":           "/api/ready",
+			"metrics":         "/api/metrics",
+			"dashboard":       "/api/dashboard",
+			"dashboardStream": "/api/dashboard/stream",
+			"orders":          "/api/orders",
+		},
+	})
 }
 
 func (runtime *Runtime) health(w http.ResponseWriter, r *http.Request) {

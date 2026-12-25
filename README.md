@@ -180,6 +180,7 @@ Open `http://localhost:3000`.
 
 ### Operator endpoints
 
+- `GET /` — API index with the available endpoints
 - `GET /api/health` — process health and WebSocket connection summary
 - `GET /api/ready` — readiness; returns `503` until live market data is connected
 - `GET /api/metrics` — lightweight JSON runtime and paper-account metrics
@@ -209,3 +210,30 @@ python -m pytest tests/test_go_python_parity.py -q
 
 Python tests use fake WebSocket connections and do not contact Binance. The Go
 parity fixture is also deterministic and does not use the network.
+
+## Historical tick backtest
+
+The Go backtest replays one Binance aggregate-trade JSON object per line. It
+uses the production feature engine, baseline strategy, and paper exchange. Feed
+it a local historical JSONL file:
+
+```powershell
+cd engine
+go run ./cmd/backtest -input ..\data\BTCUSDT-aggTrades.jsonl
+```
+
+Or pipe JSONL into stdin:
+
+```powershell
+Get-Content ..\data\BTCUSDT-aggTrades.jsonl | go run ./cmd/backtest
+```
+
+Options include `-start-usdt`, `-position-btc`, `-fee-rate`, and
+`-slippage-rate`. Output is a JSON summary with equity return, maximum
+drawdown, closed trade counts, final paper account, and a fixed-size
+buy-and-hold benchmark. The benchmark buys the same BTC quantity on the first
+tick with the same fees and slippage. Both accounts mark remaining positions
+to the last observed price without forcing a closing trade. The replay requires
+chronologically ordered ticks and rejects malformed input. Results describe
+the supplied dataset; they do not establish that the baseline is profitable
+or predictive.

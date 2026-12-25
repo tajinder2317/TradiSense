@@ -24,21 +24,24 @@ dial as a dropped established connection.
 
 ## Recommended next improvements
 
-1. **Keep final checks repeatable.** CI runs deterministic Python, Go,
+1. **Define research datasets and evaluation splits.** The tick replay command
+   now includes a same-size buy-and-hold benchmark with the same modeled costs.
+   Useful strategy evidence still needs documented data provenance and
+   date-based in-sample/out-of-sample periods.
+2. **Keep final checks repeatable.** CI runs deterministic Python, Go,
    frontend, and browser checks. Treat public Binance connectivity as a
    separate operator smoke check because CI may not have network access.
-2. **Review Python reference value periodically.** The Python live server and
+3. **Review Python reference value periodically.** The Python live server and
    FastAPI dependencies are retired. Keep behavioral modules while the parity
    suite uses them; migrate or remove that coverage in a separate change if
    the reference stops providing value.
-3. **Keep research claims bounded.** Backtesting and strategy validation are
-   not implemented. Continue labeling the baseline as an unvalidated paper
-   research rule until historical simulation, fee/slippage modeling, and
-   out-of-sample evaluation are designed and completed.
+4. **Keep research claims bounded.** The baseline remains an unvalidated paper
+   research rule until fee/slippage-aware out-of-sample evaluation is
+   completed.
 
 ## Current completion estimate
 
-The documented V0.1 paper-only scope has passed the final deterministic checks
-and recorded live runtime smoke validation. Backtesting and strategy research
-are separate future scope and do not have a reliable estimate until their
-requirements are defined.
+The documented V0.1 paper-only scope has passed final deterministic checks and
+recorded live runtime smoke validation. A first historical tick replay exists;
+strategy validation remains future work until data and evaluation requirements
+are defined.

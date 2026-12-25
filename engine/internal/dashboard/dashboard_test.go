@@ -41,6 +41,26 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+func TestRootListsAPIEndpoints(t *testing.T) {
+	runtime := testRuntime(t)
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	response := httptest.NewRecorder()
+	runtime.Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", response.Code)
+	}
+	var body struct {
+		Name      string            `json:"name"`
+		Endpoints map[string]string `json:"endpoints"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Name != "TradiSense API" || body.Endpoints["health"] != "/api/health" {
+		t.Fatalf("unexpected API index response: %+v", body)
+	}
+}
+
 func TestReadyAndMetrics(t *testing.T) {
 	runtime := testRuntime(t)
 

@@ -65,3 +65,11 @@
 - Candle close behavior must match at 1-minute and 5-minute boundaries.
 - Strategy reasons should describe the exact same conditions in both implementations.
 - The Python and Go implementations should not maintain independent live streams during the migration.
+
+## Historical Backtest Edge Cases
+
+- Historical aggregate trades must be processed in nondecreasing trade-time and aggregate-trade-ID order.
+- Each signal may use only ticks already processed; no future candles or prices are available to strategy evaluation.
+- Market entries use the current replay tick plus configured adverse slippage and fees.
+- An open position at end of input is marked to the last observed price; the backtest does not invent a final exit.
+- Results depend on the provided dataset and do not establish out-of-sample strategy performance.
