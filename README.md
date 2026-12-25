@@ -230,13 +230,16 @@ Binance Vision dataset access is governed by its
 [dataset terms](https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md).
 Review those terms before fetching or using the data.
 
-Convert the first archive to JSONL:
+Convert the daily archives to JSONL:
 
 ```powershell
 cd engine
 go run ./cmd/importaggtrades `
   -input ..\data\backtest\binance\BTCUSDT-aggTrades-2025-01-01.zip `
   -output ..\data\backtest\BTCUSDT-2025-01-01.jsonl
+go run ./cmd/importaggtrades `
+  -input ..\data\backtest\binance\BTCUSDT-aggTrades-2025-01-02.zip `
+  -output ..\data\backtest\BTCUSDT-2025-01-02.jsonl
 ```
 
 Repeat for the second date, then inspect each converted file before replay:
@@ -248,8 +251,10 @@ go run ./cmd/inspectticks -input ..\data\backtest\BTCUSDT-2025-01-01.jsonl
 Run a bounded evaluation period using RFC3339 timestamps:
 
 ```powershell
-go run ./cmd/backtest -input ..\data\BTCUSDT-aggTrades.jsonl `
-  -from 2025-01-01T00:00:00Z -to 2025-02-01T00:00:00Z
+go run ./cmd/backtest `
+  -input ..\data\backtest\BTCUSDT-2025-01-01.jsonl `
+  -input ..\data\backtest\BTCUSDT-2025-01-02.jsonl `
+  -from 2025-01-02T00:00:00Z -to 2025-01-02T05:59:59.999Z
 ```
 
 Ticks before `-from` warm up indicators and strategy state but do not place
@@ -260,7 +265,7 @@ chronological source file without allowing later ticks into warmup.
 Or pipe JSONL into stdin:
 
 ```powershell
-Get-Content ..\data\BTCUSDT-aggTrades.jsonl | go run ./cmd/backtest
+Get-Content ..\data\backtest\BTCUSDT-2025-01-01.jsonl | go run ./cmd/backtest
 ```
 
 Options include `-start-usdt`, `-position-btc`, `-fee-rate`, and
@@ -277,7 +282,7 @@ Inspect a candidate file before backtesting it:
 
 ```powershell
 cd engine
-go run ./cmd/inspectticks -input ..\data\BTCUSDT-aggTrades.jsonl
+go run ./cmd/inspectticks -input ..\data\backtest\BTCUSDT-2025-01-01.jsonl
 ```
 
 The dataset manifest reports a SHA-256 digest, symbol, record count, UTC time

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"tradisense/engine/internal/backtest"
@@ -15,7 +16,8 @@ import (
 )
 
 func main() {
-	inputPath := flag.String("input", "-", "JSONL file of Binance aggTrade payloads, or - for stdin")
+	var inputPaths stringList
+	flag.Var(&inputPaths, "input", "JSONL input file (repeat for multiple ordered files; - means stdin)")
 	startingUSDT := flag.String("start-usdt", "10000", "starting paper cash balance")
 	positionQuantity := flag.String("position-btc", "0.001", "BTC quantity used for each baseline entry")
 	feeRate := flag.String("fee-rate", "0.001", "paper fee rate (0.001 = 0.10%)")
@@ -42,15 +44,31 @@ func main() {
 	if err != nil {
 		fail("invalid backtest configuration: %v", err)
 	}
+	if len(inputPaths) == 0 {
+		inputPaths = append(inputPaths, "-")
+	}
+	for _, inputPath := range inputPaths {
+		complete, err := processInput(engine, inputPath)
+		if err != nil {
+			fail("input %q: %v", inputPath, err)
+		}
+		if complete {
+			break
+		}
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(engine.Report()); err != nil {
+		fail("encode report: %v", err)
+	}
+}
 
-	input, closeInput, err := openInput(*inputPath)
+func processInput(engine *backtest.Engine, path string) (bool, error) {
+	input, closeInput, err := openInput(path)
 	if err != nil {
-		fail("open input: %v", err)
+		return false, fmt.Errorf("open: %w", err)
 	}
 	if closeInput != nil {
 		defer closeInput()
 	}
-
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	lineNumber := 0
@@ -62,20 +80,29 @@ func main() {
 		}
 		tick, err := market.DecodeAggregateTrade(line)
 		if err != nil {
-			fail("line %d: decode aggregate trade: %v", lineNumber, err)
+			return false, fmt.Errorf("line %d: decode aggregate trade: %w", lineNumber, err)
 		}
 		if _, _, err := engine.Update(tick); errors.Is(err, backtest.ErrEvaluationComplete) {
-			break
+			return true, nil
 		} else if err != nil {
-			fail("line %d: process aggregate trade: %v", lineNumber, err)
+			return false, fmt.Errorf("line %d: process aggregate trade: %w", lineNumber, err)
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		fail("read input: %v", err)
+		return false, fmt.Errorf("read: %w", err)
 	}
-	if err := json.NewEncoder(os.Stdout).Encode(engine.Report()); err != nil {
-		fail("encode report: %v", err)
-	}
+	return false, nil
+}
+
+type stringList []string
+
+func (values *stringList) String() string {
+	return strings.Join(*values, ",")
+}
+
+func (values *stringList) Set(value string) error {
+	*values = append(*values, value)
+	return nil
 }
 
 func parseTimestamp(value string) (*time.Time, error) {
