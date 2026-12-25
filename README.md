@@ -222,6 +222,18 @@ cd engine
 go run ./cmd/backtest -input ..\data\BTCUSDT-aggTrades.jsonl
 ```
 
+Run a bounded evaluation period using RFC3339 timestamps:
+
+```powershell
+go run ./cmd/backtest -input ..\data\BTCUSDT-aggTrades.jsonl `
+  -from 2025-01-01T00:00:00Z -to 2025-02-01T00:00:00Z
+```
+
+Ticks before `-from` warm up indicators and strategy state but do not place
+orders or enter the performance summary. Ticks after inclusive `-to` end the
+replay. This lets separate in-sample and out-of-sample runs share the same
+chronological source file without allowing later ticks into warmup.
+
 Or pipe JSONL into stdin:
 
 ```powershell

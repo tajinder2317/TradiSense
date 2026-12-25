@@ -69,6 +69,7 @@
 ## Historical Backtest Edge Cases
 
 - Historical aggregate trades must be processed in nondecreasing trade-time and aggregate-trade-ID order.
+- Date-bounded runs may use only earlier ticks for warmup; ticks after the inclusive end time must not affect the report.
 - Each signal may use only ticks already processed; no future candles or prices are available to strategy evaluation.
 - Market entries use the current replay tick plus configured adverse slippage and fees.
 - An open position at end of input is marked to the last observed price; the backtest does not invent a final exit.

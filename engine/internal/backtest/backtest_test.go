@@ -54,6 +54,12 @@ func TestNewRejectsInvalidConfiguration(t *testing.T) {
 		{"negative balance", func(config *Config) { config.StartingUSDT = "-1" }},
 		{"rational quantity", func(config *Config) { config.PositionQuantity = "1/2" }},
 		{"slippage at one", func(config *Config) { config.SlippageRate = "1" }},
+		{"end before start", func(config *Config) {
+			start := time.Date(2025, 1, 1, 12, 1, 0, 0, time.UTC)
+			end := start.Add(-time.Minute)
+			config.EvaluationStart = &start
+			config.EvaluationEnd = &end
+		}},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -63,6 +69,39 @@ func TestNewRejectsInvalidConfiguration(t *testing.T) {
 				t.Fatal("New() error = nil, want invalid configuration error")
 			}
 		})
+	}
+}
+
+func TestEvaluationWindowUsesEarlierTicksOnlyForWarmup(t *testing.T) {
+	config := DefaultConfig()
+	base := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
+	start := base.Add(time.Minute)
+	end := base.Add(2 * time.Minute)
+	config.EvaluationStart = &start
+	config.EvaluationEnd = &end
+	engine, err := New(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for minute := 0; minute <= 2; minute++ {
+		if _, _, err := engine.Update(testTick(base.Add(time.Duration(minute)*time.Minute), "100", int64(minute+1))); err != nil {
+			t.Fatalf("Update(minute %d) error = %v", minute, err)
+		}
+	}
+	if _, _, err := engine.Update(testTick(base.Add(3*time.Minute), "100", 4)); err != ErrEvaluationComplete {
+		t.Fatalf("Update(after evaluation end) error = %v, want ErrEvaluationComplete", err)
+	}
+
+	report := engine.Report()
+	if report.WarmupTicks != 1 || report.InputTicks != 2 {
+		t.Fatalf("warmup/evaluation tick counts = %d/%d, want 1/2", report.WarmupTicks, report.InputTicks)
+	}
+	if report.StartedAt == nil || !report.StartedAt.Equal(start) || report.EndedAt == nil || !report.EndedAt.Equal(end) {
+		t.Fatalf("unexpected evaluated timestamps: start=%v end=%v", report.StartedAt, report.EndedAt)
+	}
+	if report.Benchmark.EntryTimestamp == nil || !report.Benchmark.EntryTimestamp.Equal(start) {
+		t.Fatalf("benchmark entered outside evaluation window: %+v", report.Benchmark)
 	}
 }
 

@@ -24,10 +24,11 @@ dial as a dropped established connection.
 
 ## Recommended next improvements
 
-1. **Define research datasets and evaluation splits.** The tick replay command
-   now includes a same-size buy-and-hold benchmark with the same modeled costs.
-   Useful strategy evidence still needs documented data provenance and
-   date-based in-sample/out-of-sample periods.
+1. **Define research datasets and evaluation procedures.** The tick replay
+   command supports date-bounded periods, indicator warmup, and a same-size
+   buy-and-hold benchmark with the same modeled costs. Useful strategy
+   evidence still needs documented data provenance and actual
+   in-sample/out-of-sample runs.
 2. **Keep final checks repeatable.** CI runs deterministic Python, Go,
    frontend, and browser checks. Treat public Binance connectivity as a
    separate operator smoke check because CI may not have network access.

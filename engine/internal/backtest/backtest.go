@@ -3,6 +3,7 @@
 package backtest
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
@@ -14,12 +15,16 @@ import (
 	"tradisense/engine/internal/strategy"
 )
 
+var ErrEvaluationComplete = errors.New("backtest evaluation window is complete")
+
 type Config struct {
 	StartingUSDT     market.Decimal
 	PositionQuantity market.Decimal
 	FeeRate          market.Decimal
 	SlippageRate     market.Decimal
 	Strategy         strategy.BaselineStrategyConfig
+	EvaluationStart  *time.Time
+	EvaluationEnd    *time.Time
 }
 
 func DefaultConfig() Config {
@@ -46,6 +51,7 @@ type Account struct {
 type Report struct {
 	Symbol                string         `json:"symbol"`
 	InputTicks            uint64         `json:"inputTicks"`
+	WarmupTicks           uint64         `json:"warmupTicks"`
 	EvaluatedSignals      uint64         `json:"evaluatedSignals"`
 	ActionableLongSignals uint64         `json:"actionableLongSignals"`
 	FilledOrders          uint64         `json:"filledOrders"`
@@ -60,6 +66,8 @@ type Report struct {
 	MaxDrawdownPercent    market.Decimal `json:"maxDrawdownPercent"`
 	StartedAt             *time.Time     `json:"startedAt"`
 	EndedAt               *time.Time     `json:"endedAt"`
+	EvaluationStart       *time.Time     `json:"evaluationStart"`
+	EvaluationEnd         *time.Time     `json:"evaluationEnd"`
 	FinalAccount          Account        `json:"finalAccount"`
 	Benchmark             Benchmark      `json:"benchmark"`
 	ExcessReturnPercent   market.Decimal `json:"excessReturnPercent"`
@@ -94,6 +102,9 @@ type Engine struct {
 }
 
 func New(config Config) (*Engine, error) {
+	if config.EvaluationStart != nil && config.EvaluationEnd != nil && config.EvaluationEnd.Before(*config.EvaluationStart) {
+		return nil, fmt.Errorf("evaluation end must not be earlier than evaluation start")
+	}
 	if !validDecimal(config.StartingUSDT, false) {
 		return nil, fmt.Errorf("starting USDT must be a non-negative decimal")
 	}
@@ -177,8 +188,26 @@ func (engine *Engine) Update(tick market.MarketTick) (strategy.Signal, strategy.
 		(tradeAt.Equal(engine.lastTradeAt) && tick.AggregateTradeID < engine.lastTradeID)) {
 		return strategy.Signal{}, strategy.ExecutionDecision{}, fmt.Errorf("historical trades must be ordered by trade timestamp and aggregate trade ID")
 	}
+	if engine.config.EvaluationEnd != nil && tradeAt.After(*engine.config.EvaluationEnd) {
+		return strategy.Signal{}, strategy.ExecutionDecision{}, ErrEvaluationComplete
+	}
 
 	engine.exchange.OnMarketTick(tick)
+	snapshot, err := engine.features.Update(tick)
+	if err != nil {
+		return strategy.Signal{}, strategy.ExecutionDecision{}, err
+	}
+	signal := engine.strategy.Evaluate(snapshot)
+	if engine.config.EvaluationStart != nil && tradeAt.Before(*engine.config.EvaluationStart) {
+		engine.report.WarmupTicks++
+		engine.lastTradeAt = tradeAt
+		engine.lastTradeID = tick.AggregateTradeID
+		return signal, strategy.ExecutionDecision{
+			Action: strategy.ExecutionHold,
+			Reason: "feature and strategy warmup before evaluation window",
+		}, nil
+	}
+
 	engine.benchmark.OnMarketTick(tick)
 	if !engine.benchmarkAttempted {
 		engine.benchmarkAttempted = true
@@ -191,11 +220,6 @@ func (engine *Engine) Update(tick market.MarketTick) (strategy.Signal, strategy.
 			engine.benchmarkEntryAt = &entryAt
 		}
 	}
-	snapshot, err := engine.features.Update(tick)
-	if err != nil {
-		return strategy.Signal{}, strategy.ExecutionDecision{}, err
-	}
-	signal := engine.strategy.Evaluate(snapshot)
 	decision := engine.executor.Execute(signal)
 
 	if engine.report.InputTicks == 0 {
@@ -227,6 +251,8 @@ func (engine *Engine) Update(tick market.MarketTick) (strategy.Signal, strategy.
 // final observed price and is not forcibly closed at the end of the dataset.
 func (engine *Engine) Report() Report {
 	report := engine.report
+	report.EvaluationStart = engine.config.EvaluationStart
+	report.EvaluationEnd = engine.config.EvaluationEnd
 	account := engine.exchange.AccountSnapshot()
 	report.FinalAccount = Account{
 		CashBalance:       account.CashBalance,
